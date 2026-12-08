@@ -64,7 +64,7 @@ svg.lucide{width:18px;height:18px;stroke-width:2;flex:none}
 .stack{display:flex;flex-direction:column;gap:12px}
 .between{display:flex;align-items:center;justify-content:space-between;gap:12px}
 .ellipsis{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.hidden{display:none!important}
+.hidden,[hidden]{display:none!important}
 
 /* ---------- loading screen ---------- */
 #boot{position:fixed;inset:0;z-index:200;display:grid;place-items:center;background:var(--void);transition:opacity .4s}
@@ -886,7 +886,7 @@ function navItems() {
   const main = [['Home', 'house', '/'], ['Discover', 'compass', '/discover'], ['Games', 'gamepad-2', '/games'], ['Categories', 'layout-grid', '/categories'],
     ['Multiplayer', 'swords', '/multiplayer'], ['Community', 'messages-square', '/community']];
   const social = [['Friends', 'users', '/friends', 'friends'], ['Messages', 'message-circle', '/messages', 'msgs'], ['Notifications', 'bell', '/notifications', 'notifs'],
-    ['Profile', 'circle-user-round', '/profile'], ['Settings', 'settings', '/settings']];
+    ['Profile', 'circle-user-round', '/profile'], ['My games', 'upload', '/creator'], ['Settings', 'settings', '/settings']];
   if (isStaff()) social.push(['Admin', 'shield', '/admin']);
   return { main, social };
 }
@@ -1255,7 +1255,9 @@ async function pageGame(m, _q, tok) {
   const art = mediaUrl(g.bannerUrl) || mediaUrl(g.thumbnailUrl);
   const totalRatings = Object.values(d.ratings.distribution).reduce((a, b) => a + b, 0);
   view(`
-    ${!g.enabled ? '<div class="notice bad" style="margin-bottom:16px">' + ic('eye-off') + '<div>This game is disabled. Only staff can see this page.</div></div>' : ''}
+    ${g.reviewStatus === 'pending' ? '<div class="notice" style="margin-bottom:16px">' + ic('hourglass') + '<div>This game is waiting for review. Only you and the Nemzz team can see it until it’s approved.</div></div>'
+      : g.reviewStatus === 'rejected' ? '<div class="notice bad" style="margin-bottom:16px">' + ic('circle-x') + '<div>This game wasn’t approved' + (g.reviewNote ? ': ' + esc(g.reviewNote) : '.') + ' Edit it in My games to resubmit.</div></div>'
+        : !g.enabled ? '<div class="notice bad" style="margin-bottom:16px">' + ic('eye-off') + '<div>This game is disabled. Only staff and its creator can see this page.</div></div>' : ''}
     <div class="hero" style="min-height:300px">
       <div class="hero-art">${art ? `<img src="${esc(art)}" alt="">` : ''}</div>
       <div class="hero-copy">
@@ -1265,7 +1267,8 @@ async function pageGame(m, _q, tok) {
         <div class="hero-title" style="font-size:clamp(28px,4vw,48px)">${esc(g.title)}</div>
         <p>${esc(g.shortDescription)}</p>
         <div class="row wrap small muted">${g.avgRating ? stars(g.avgRating) + `<span>${fmtNum(g.reviewCount)} ${g.reviewCount === 1 ? 'review' : 'reviews'}</span>` : '<span>No ratings yet</span>'}
-          <span>${fmtNum(g.playCount)} ${g.playCount === 1 ? 'play' : 'plays'}</span><span>Updated ${timeAgo(g.updatedAt)}</span></div>
+          <span>${fmtNum(g.playCount)} ${g.playCount === 1 ? 'play' : 'plays'}</span><span>Updated ${timeAgo(g.updatedAt)}</span>
+          ${g.creator ? `<span>Made by <a href="#/profile/${esc(g.creator.username)}" style="color:var(--accent-hi)">${esc(g.creator.displayName)}</a></span>` : ''}</div>
         <div class="row wrap" style="margin-top:6px">
           <a class="btn primary lg" href="#/play/${esc(g.slug)}">${ic('play')}Play now</a>
           ${g.supportsMultiplayer ? `<button class="btn lg" id="createRoomBtn">${ic('plus')}Create room</button>` : ''}
@@ -2594,6 +2597,7 @@ async function adminOverview(body, tok) {
     ['Games', `${s.enabled_games}/${s.total_games}`], ['Total plays', s.total_plays], ['Players this week', s.players_7d], ['Open reports', s.open_reports],
     ['Community messages (24h)', s.community_messages_24h], ['Private messages (24h)', s.private_messages_24h], ['Open game rooms', s.open_game_rooms], ['Suspended accounts', s.suspended_users]];
   body.innerHTML = `<div class="stat-grid">${cells.map(([l, v]) => `<div class="stat"><b>${typeof v === 'number' ? fmtNum(v) : esc(v)}</b><span>${l}</span></div>`).join('')}</div>
+    ${s.pending_games && isAdmin() ? `<div class="notice" style="margin-top:18px">${ic('hourglass')}<div class="grow">${s.pending_games} ${s.pending_games === 1 ? 'game is' : 'games are'} waiting for review.</div><a class="btn sm" href="#/admin/games">Review games</a></div>` : ''}
     ${s.open_reports ? `<div class="notice" style="margin-top:18px">${ic('flag')}<div class="grow">${s.open_reports} ${s.open_reports === 1 ? 'report needs' : 'reports need'} review.</div><a class="btn sm" href="#/admin/reports">Review reports</a></div>` : ''}
     <div class="panel" style="margin-top:22px"><h2 style="margin-bottom:12px">Game activity</h2>${d.topGames.length ? `<div class="tbl-wrap"><table class="tbl"><thead><tr><th>Game</th><th>Plays</th><th>Playing now</th><th>Rating</th><th>Status</th></tr></thead><tbody>
       ${d.topGames.map((g) => `<tr><td><a href="#/game/${esc(g.slug)}"><b>${esc(g.title)}</b></a></td><td>${fmtNum(g.playCount)}</td><td>${fmtNum(g.livePlayers)}</td><td>${g.avgRating ? g.avgRating.toFixed(1) + ` (${g.reviewCount})` : '–'}</td><td>${g.enabled ? '<span class="tag ok">Live</span>' : '<span class="tag">Disabled</span>'}</td></tr>`).join('')}
@@ -2605,8 +2609,10 @@ async function adminGames(body, tok) {
   if (!alive(tok)) return;
   state.categories = cats.categories;
   body.innerHTML = `<div class="between" style="margin-bottom:14px"><input class="input" id="agQ" placeholder="Filter games" style="max-width:320px"><button class="btn primary" id="agNew">${ic('plus')}Add game</button></div>
-    <div class="panel tight"><div class="tbl-wrap">${games.length ? `<table class="tbl"><thead><tr><th>Game</th><th>Category</th><th>Plays</th><th>Multiplayer</th><th>Featured</th><th>Enabled</th><th></th></tr></thead><tbody>
-    ${games.map((g) => `<tr data-row="${esc(g.title.toLowerCase())}"><td><div class="row"><span class="gthumb" style="width:64px;flex:none;border-radius:8px">${gameThumb(g)}</span><div><b>${esc(g.title)}</b><div class="tiny muted">/${esc(g.slug)}</div></div></div></td>
+    <div class="panel tight"><div class="tbl-wrap">${games.length ? `<table class="tbl"><thead><tr><th>Game</th><th>Review</th><th>Category</th><th>Plays</th><th>Multiplayer</th><th>Featured</th><th>Enabled</th><th></th></tr></thead><tbody>
+    ${games.map((g) => `<tr data-row="${esc(g.title.toLowerCase())}"><td><div class="row"><span class="gthumb" style="width:64px;flex:none;border-radius:8px">${gameThumb(g)}</span><div><b>${esc(g.title)}</b><div class="tiny muted">/${esc(g.slug)}${g.creator ? ` by <a href="#/profile/${esc(g.creator.username)}" style="color:var(--accent-hi)">@${esc(g.creator.username)}</a>` : ''}</div></div></div></td>
+      <td>${g.reviewStatus === 'pending' ? `<div class="row" style="gap:4px"><span class="tag warn">Waiting</span><button class="btn sm primary" data-approve="${g.id}">Approve</button><button class="btn sm ghost" data-reject="${g.id}">Reject</button></div>`
+        : g.reviewStatus === 'rejected' ? `<span class="tag bad" title="${esc(g.reviewNote || '')}">Rejected</span>` : '<span class="tag ok">Approved</span>'}</td>
       <td>${esc(g.category ? g.category.name : '–')}</td><td>${fmtNum(g.playCount)}</td><td>${g.supportsMultiplayer ? `Up to ${g.maxPlayers}` : 'No'}</td>
       <td><label class="switch"><input type="checkbox" data-toggle="featured" data-id="${g.id}" ${g.featured ? 'checked' : ''} aria-label="Featured"><span></span></label></td>
       <td><label class="switch"><input type="checkbox" data-toggle="enabled" data-id="${g.id}" ${g.enabled ? 'checked' : ''} aria-label="Enabled"><span></span></label></td>
@@ -2614,6 +2620,17 @@ async function adminGames(body, tok) {
     </tbody></table>` : emptyState('gamepad-2', 'No games yet', 'Add your first HTML5 game. Players can play it as soon as it’s enabled.')}</div></div>`;
   icons();
   $('#agQ').oninput = (e) => $$('[data-row]', body).forEach((r) => { r.hidden = !r.dataset.row.includes(e.target.value.toLowerCase()); });
+  const pending = games.filter((g) => g.reviewStatus === 'pending').length;
+  if (pending) body.insertAdjacentHTML('afterbegin', `<div class="notice" style="margin-bottom:14px">${ic('hourglass')}<div>${pending} ${pending === 1 ? 'game is' : 'games are'} waiting for your review. Use <b>Test play</b> to check a game before approving it.</div></div>`);
+  icons();
+  $$('[data-approve]', body).forEach((b) => { b.onclick = async () => { try { await api(`/api/admin/games/${b.dataset.approve}/review`, { method: 'POST', body: { action: 'approve' } }); toast('Game approved and live.', 'ok'); router(); } catch (e) { toastErr(e); } }; });
+  $$('[data-reject]', body).forEach((b) => {
+    b.onclick = async () => {
+      const note = await promptDialog({ title: 'Reject game', label: 'Reason (sent to the creator)', type: 'textarea', value: 'The game doesn’t load or doesn’t follow the community rules.', confirmLabel: 'Reject' });
+      if (note === null) return;
+      try { await api(`/api/admin/games/${b.dataset.reject}/review`, { method: 'POST', body: { action: 'reject', note } }); toast('Game rejected. The creator was notified.', 'ok'); router(); } catch (e) { toastErr(e); }
+    };
+  });
   $('#agNew').onclick = () => gameForm(null);
   $$('[data-edit]', body).forEach((b) => { b.onclick = () => gameForm(games.find((g) => g.id === +b.dataset.edit)); });
   $$('[data-toggle]', body).forEach((el) => {
@@ -2636,11 +2653,12 @@ async function adminGames(body, tok) {
   });
 }
 
-function gameForm(g) {
+function gameForm(g, { mode = 'admin' } = {}) {
+  const creator = mode === 'creator';
   const v = g || { title: '', slug: '', shortDescription: '', description: '', category: null, gameUrl: '', thumbnailUrl: '', bannerUrl: '', screenshots: [], supportsMultiplayer: false, maxPlayers: 1, featured: false, enabled: true };
   const catId = v.category ? (state.categories.find((c) => c.slug === v.category.slug) || {}).id : '';
   openModal({
-    title: g ? `Edit ${g.title}` : 'Add a game', wide: true,
+    title: g ? `Edit ${g.title}` : creator ? 'Publish a game' : 'Add a game', wide: true,
     body: `<div class="grid" style="grid-template-columns:1fr 1fr;gap:14px">
       <label class="field">Title<input class="input" id="gfTitle" maxlength="100" value="${esc(v.title)}"></label>
       <label class="field">URL slug<input class="input" id="gfSlug" maxlength="80" value="${esc(v.slug)}" placeholder="auto from title"><span class="hint">Used in links: #/game/your-slug</span></label></div>
@@ -2657,10 +2675,12 @@ function gameForm(g) {
       <label class="field">Screenshots<textarea class="input" id="gfShots" placeholder="One image URL per line (max 10)">${esc((v.screenshots || []).join('\n'))}</textarea><button class="btn sm" type="button" id="gfShotUp" style="align-self:flex-start">${ic('upload')}Upload screenshot</button></label>
       <div class="row wrap" style="gap:22px">
         <label class="check"><input type="checkbox" id="gfMp" ${v.supportsMultiplayer ? 'checked' : ''}>Supports multiplayer (uses the Nemzz SDK)</label>
-        <label class="check"><input type="checkbox" id="gfFeat" ${v.featured ? 'checked' : ''}>Featured</label>
-        <label class="check"><input type="checkbox" id="gfEn" ${v.enabled ? 'checked' : ''}>Enabled (visible to players)</label></div>
+        ${creator ? '' : `<label class="check"><input type="checkbox" id="gfFeat" ${v.featured ? 'checked' : ''}>Featured</label>
+        <label class="check"><input type="checkbox" id="gfEn" ${v.enabled ? 'checked' : ''}>Enabled (visible to players)</label>`}</div>
+      ${creator && !g ? '<label class="check"><input type="checkbox" id="gfRights">I made this game or have permission to publish it, and it follows the community rules.</label>' : ''}
+      ${creator && !state.config.autoApproveGames && !isStaff() ? `<div class="notice info small">${ic('info')}<div>${g ? 'Changing the game URL sends the game back for review.' : 'New games are checked by the Nemzz team before they appear to everyone. You’ll get a notification when yours is approved.'}</div></div>` : ''}
       <div class="form-msg err" id="gfMsg"></div>`,
-    foot: `<button class="btn ghost" data-close>Cancel</button><button class="btn primary" id="gfSave">${g ? 'Save changes' : 'Add game'}</button>`,
+    foot: `<button class="btn ghost" data-close>Cancel</button><button class="btn primary" id="gfSave">${g ? 'Save changes' : creator ? 'Publish game' : 'Add game'}</button>`,
     onMount(mo, close) {
       $$('[data-up]', mo).forEach((b) => { b.onclick = async () => { try { const u = await pickImage({ maxDim: 1600, label: 'image' }); if (u) $('#' + b.dataset.up, mo).value = u; } catch (e) { toastErr(e); } }; });
       $('#gfShotUp', mo).onclick = async () => { try { const u = await pickImage({ maxDim: 1600, label: 'screenshot' }); if (u) { const t = $('#gfShots', mo); t.value = (t.value.trim() ? t.value.trim() + '\n' : '') + u; } } catch (e) { toastErr(e); } };
@@ -2676,14 +2696,24 @@ function gameForm(g) {
           title: $('#gfTitle', mo).value.trim(), slug: $('#gfSlug', mo).value.trim() || undefined, gameUrl: $('#gfUrl', mo).value.trim(),
           shortDescription: $('#gfShort', mo).value, description: $('#gfDesc', mo).value, categoryId: $('#gfCat', mo).value ? +$('#gfCat', mo).value : null,
           maxPlayers: +$('#gfMax', mo).value || 1, thumbnailUrl: $('#gfThumb', mo).value.trim() || null, bannerUrl: $('#gfBanner', mo).value.trim() || null,
-          screenshots: shots, supportsMultiplayer: $('#gfMp', mo).checked, featured: $('#gfFeat', mo).checked, enabled: $('#gfEn', mo).checked,
+          screenshots: shots, supportsMultiplayer: $('#gfMp', mo).checked,
         };
+        if (!creator) { payload.featured = $('#gfFeat', mo).checked; payload.enabled = $('#gfEn', mo).checked; }
+        if (creator && !g) {
+          if (!$('#gfRights', mo).checked) { $('#gfMsg', mo).textContent = 'Please confirm you have the right to publish this game.'; return; }
+          payload.confirmRights = true;
+        }
         if (!payload.title) { $('#gfMsg', mo).textContent = 'Give the game a title.'; return; }
         if (payload.supportsMultiplayer && payload.maxPlayers < 2) { $('#gfMsg', mo).textContent = 'Multiplayer games need at least 2 max players.'; return; }
         e.target.disabled = true;
         try {
-          await api(g ? '/api/admin/games/' + g.id : '/api/admin/games', { method: g ? 'PATCH' : 'POST', body: payload });
-          close(); toast(g ? 'Game saved.' : 'Game added.', 'ok'); router();
+          const base = creator ? '/api/creator/games' : '/api/admin/games';
+          const r = await api(g ? base + '/' + g.id : base, { method: g ? 'PATCH' : 'POST', body: payload });
+          close();
+          if (creator && !g) toast(r.live ? 'Your game is live!' : 'Game submitted. You’ll be notified when it’s approved.', 'ok');
+          else if (creator && r.sentForReview) toast('Saved. Your game was sent for review again.', 'ok');
+          else toast(g ? 'Game saved.' : 'Game added.', 'ok');
+          router();
         } catch (err) { $('#gfMsg', mo).textContent = err.message; e.target.disabled = false; }
       };
     },
@@ -2820,6 +2850,57 @@ async function adminLog(body, tok) {
     </tbody></table></div>` : emptyState('scroll-text', 'No moderation actions yet', '')}</div>`;
 }
 
+
+// =====================================================================
+// PAGES — My games (any player can publish)
+// =====================================================================
+async function pageCreator(_m, _q, tok) {
+  view(`<div class="page-head"><div><h1>My games</h1><p>Publish your HTML5 games on Nemzz Network and see how they’re doing.</p></div></div>${skelCards(3, 'stack')}`);
+  const [{ games, autoApprove }, cats] = await Promise.all([api('/api/creator/games'), api('/api/games/categories')]);
+  if (!alive(tok)) return;
+  state.categories = cats.categories;
+  state.config.autoApproveGames = autoApprove;
+  const statusTag = (g) => g.reviewStatus === 'pending' ? `<span class="tag warn">${ic('hourglass')}Waiting for review</span>`
+    : g.reviewStatus === 'rejected' ? `<span class="tag bad">${ic('circle-x')}Not approved</span>`
+      : g.enabled ? `<span class="tag ok">${ic('circle-check')}Live</span>` : `<span class="tag">${ic('eye-off')}Hidden by admin</span>`;
+  view(`<div class="page-head"><div><h1>My games</h1><p>Publish your HTML5 games on Nemzz Network and see how they’re doing.</p></div>
+      <button class="btn primary" id="pubNew">${ic('plus')}Publish a game</button></div>
+    <div class="notice info" style="margin-bottom:20px">${ic('lightbulb')}<div class="small"><b>How it works:</b> host your game anywhere that gives it an <span class="code">https://</span> link (Render Static Site, Cloudflare Pages, itch.io), then publish that link here.
+      ${autoApprove ? 'Your game goes live right away.' : 'The Nemzz team checks each new game before it goes live.'} Want multiplayer? Add the Nemzz SDK to your game and tick “Supports multiplayer”.</div></div>
+    ${games.length ? `<div class="stack">${games.map((g) => `
+      <div class="panel tight"><div class="row wrap" style="gap:14px">
+        <span class="gthumb" style="width:120px;flex:none;border-radius:10px">${gameThumb(g)}</span>
+        <div class="grow" style="min-width:200px"><div class="row wrap"><b>${esc(g.title)}</b>${statusTag(g)}</div>
+          <div class="tiny muted" style="margin-top:4px">${esc(g.category ? g.category.name : 'Uncategorized')}, ${fmtNum(g.playCount)} plays, ${g.reviewCount} reviews${g.avgRating ? ', rated ' + g.avgRating.toFixed(1) : ''}</div>
+          ${g.reviewStatus === 'rejected' && g.reviewNote ? `<div class="small" style="margin-top:6px;color:#ffc2cc">Reason: ${esc(g.reviewNote)}. Edit the game to fix it and resubmit.</div>` : ''}</div>
+        <div class="row wrap" style="gap:6px">
+          <a class="btn sm" href="#/game/${esc(g.slug)}">${ic('eye')}View</a>
+          <a class="btn sm" href="#/play/${esc(g.slug)}">${ic('play')}Test</a>
+          <button class="btn sm" data-cedit="${g.id}">${ic('pencil')}Edit</button>
+          <button class="btn sm" data-cupd="${g.id}" title="Post an update">${ic('history')}Update</button>
+          <button class="btn sm icon danger" data-cdel="${g.id}" aria-label="Delete">${ic('trash-2')}</button>
+        </div></div></div>`).join('')}</div>`
+    : `<div class="panel">${emptyState('upload', 'You haven’t published any games yet', 'Made a browser game? Share it with the whole Nemzz community.', `<button class="btn primary" id="pubNew2">${ic('plus')}Publish your first game</button>`)}</div>`}`);
+  const open = (g) => gameForm(g, { mode: 'creator' });
+  $('#pubNew').onclick = () => open(null);
+  if ($('#pubNew2')) $('#pubNew2').onclick = () => open(null);
+  $$('[data-cedit]').forEach((b) => { b.onclick = () => open(games.find((g) => g.id === +b.dataset.cedit)); });
+  $$('[data-cdel]').forEach((b) => {
+    b.onclick = async () => {
+      const g = games.find((x) => x.id === +b.dataset.cdel);
+      if (await confirmDialog(`Delete “${g.title}”? Its reviews, favorites and play history will be removed too.`, { title: 'Delete game', danger: true, confirmLabel: 'Delete game' })) {
+        try { await api('/api/creator/games/' + g.id, { method: 'DELETE' }); toast('Game deleted.', 'ok'); router(); } catch (e) { toastErr(e); }
+      }
+    };
+  });
+  $$('[data-cupd]').forEach((b) => {
+    b.onclick = () => openModal({
+      title: 'Post a game update', body: `<label class="field">Title<input class="input" id="cuT" maxlength="120" placeholder="Version 1.2 — new levels"></label><label class="field">Notes<textarea class="input" id="cuB" maxlength="5000"></textarea></label>`,
+      foot: '<button class="btn ghost" data-close>Cancel</button><button class="btn primary" id="cuS">Publish update</button>',
+      onMount(mo, close) { $('#cuS', mo).onclick = async () => { try { await api(`/api/creator/games/${b.dataset.cupd}/updates`, { method: 'POST', body: { title: $('#cuT', mo).value, body: $('#cuB', mo).value } }); close(); toast('Update published.', 'ok'); } catch (e) { toastErr(e); } }; },
+    });
+  });
+}
 // =====================================================================
 // FIRST-RUN SETUP (shown when no API URL is configured)
 // =====================================================================
@@ -2858,7 +2939,7 @@ const ROUTES = [
   [/^\/community(?:\/([\w-]+))?$/, pageCommunity], [/^\/notifications$/, needAuth(pageNotifications)],
   [/^\/profile(?:\/(\w+))?$/, pageProfile], [/^\/settings(?:\/(\w+))?$/, pageSettings], [/^\/admin(?:\/(\w+))?$/, needAuth(pageAdmin)],
   [/^\/login$/, pageLogin], [/^\/register$/, pageRegister], [/^\/forgot$/, pageForgot], [/^\/reset-password$/, pageReset], [/^\/verify$/, pageVerify],
-  [/^\/search$/, pageSearch], [/^\/setup$/, pageSetup],
+  [/^\/search$/, pageSearch], [/^\/setup$/, pageSetup], [/^\/creator$/, needAuth(pageCreator)],
 ];
 async function router() {
   page.cleanup.forEach((fn) => { try { fn(); } catch (_) { /* ignore */ } });

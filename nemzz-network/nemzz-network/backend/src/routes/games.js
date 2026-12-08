@@ -151,7 +151,8 @@ router.get('/lists/recent', requireAuth, ah(async (req, res) => {
 router.get('/:slug', ah(async (req, res) => {
   const slug = String(req.params.slug || '').slice(0, 80);
   const g = await db.one(`${GAME_SELECT} WHERE g.slug = $1`, [slug]);
-  if (!g || (!g.enabled && !isStaff(req.user))) throw notFound('Game not found.');
+  const isOwner = req.user && g && g.created_by === req.user.id;
+  if (!g || (!g.enabled && !isStaff(req.user) && !isOwner)) throw notFound('Game not found.');
   const me = req.user ? req.user.id : null;
 
   const [related, updates, dist, myReview, fav, openRooms] = await Promise.all([

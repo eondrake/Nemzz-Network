@@ -57,6 +57,7 @@ app.get('/api/config', (_req, res) => res.json({
   emailEnabled: emailEnabled(),
   adminSetupEnabled: !!config.adminSetupCode && config.adminSetupCode.length >= 12,
   allowedGameHosts: config.allowedGameHosts,
+  autoApproveGames: config.autoApproveGames,
 }));
 
 app.use('/api/auth', require('./routes/auth').router);
@@ -68,6 +69,7 @@ app.use('/api/community', require('./routes/community').router);
 app.use('/api/game-rooms', require('./routes/game-rooms'));
 app.use('/api/notifications', require('./routes/notifications'));
 app.use('/api/reports', require('./routes/reports').router);
+app.use('/api/creator', require('./routes/creator'));
 app.use('/api/admin', require('./routes/admin'));
 
 // ---------- 404 + errors ----------

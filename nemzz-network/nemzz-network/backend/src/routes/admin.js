@@ -3,9 +3,10 @@ const express = require('express');
 const db = require('../db');
 const presence = require('../presence');
 const { requireStaff, requireAdmin } = require('../auth');
-const { ah, bad, notFound, forbidden, int, str, bool, oneOf, imageUrl, gameUrl, slugify } = require('../util');
+const { ah, bad, notFound, forbidden, int, str, bool, oneOf, slugify } = require('../util');
 const { publicUser, USER_COLS } = require('../social');
-const { GAME_SELECT, presentGame } = require('../games-util');
+const { GAME_SELECT, presentGame, gameFields: sharedGameFields } = require('../games-util');
+const gameFields = (b, partial) => sharedGameFields(b, partial, { adminFields: true });
 const { notify, getIo } = require('../notify');
 const { ensureGameChatRoom } = require('./games');
 
@@ -29,6 +30,7 @@ router.get('/stats', ah(async (_req, res) => {
       (SELECT COALESCE(SUM(play_count), 0) FROM games) AS total_plays,
       (SELECT COUNT(*) FROM recently_played WHERE last_played_at > NOW() - INTERVAL '7 days') AS players_7d,
       (SELECT COUNT(*) FROM reports WHERE status = 'open') AS open_reports,
+      (SELECT COUNT(*) FROM games WHERE review_status = 'pending') AS pending_games,
       (SELECT COUNT(*) FROM room_messages WHERE created_at > NOW() - INTERVAL '24 hours') AS community_messages_24h,
       (SELECT COUNT(*) FROM messages WHERE created_at > NOW() - INTERVAL '24 hours') AS private_messages_24h,
       (SELECT COUNT(*) FROM game_rooms WHERE status <> 'closed') AS open_game_rooms`);
@@ -40,37 +42,8 @@ router.get('/stats', ah(async (_req, res) => {
 }));
 
 // ================= GAMES (admin only) =================
-function gameFields(b, partial) {
-  const out = {};
-  const req = !partial;
-  if (b.title !== undefined || req) out.title = str(b.title, { name: 'Title', required: true, max: 100 });
-  if (b.slug !== undefined || req) {
-    const s = slugify(b.slug || b.title);
-    if (!/^[a-z0-9-]{2,80}$/.test(s)) throw bad('Slug must be 2–80 lowercase letters, numbers or dashes.');
-    out.slug = s;
-  }
-  if (b.shortDescription !== undefined) out.short_description = str(b.shortDescription, { name: 'Short description', max: 200 }) || '';
-  if (b.description !== undefined) out.description = str(b.description, { name: 'Description', max: 10000 }) || '';
-  if (b.categoryId !== undefined) out.category_id = int(b.categoryId, { name: 'Category', min: 1 });
-  if (b.thumbnailUrl !== undefined) out.thumbnail_url = imageUrl(b.thumbnailUrl, 'Thumbnail');
-  if (b.bannerUrl !== undefined) out.banner_url = imageUrl(b.bannerUrl, 'Banner');
-  if (b.screenshots !== undefined) {
-    if (!Array.isArray(b.screenshots) || b.screenshots.length > 10) throw bad('Screenshots must be a list of up to 10 image URLs.');
-    out.screenshots = JSON.stringify(b.screenshots.filter(Boolean).map((u) => imageUrl(u, 'Screenshot')));
-  }
-  if (b.gameUrl !== undefined || req) out.game_url = gameUrl(b.gameUrl);
-  if (b.supportsMultiplayer !== undefined) out.supports_multiplayer = !!bool(b.supportsMultiplayer);
-  if (b.maxPlayers !== undefined) out.max_players = int(b.maxPlayers, { name: 'Max players', min: 1, max: 100 }) || 1;
-  if (b.featured !== undefined) out.featured = !!bool(b.featured);
-  if (b.enabled !== undefined) out.enabled = !!bool(b.enabled);
-  if (out.supports_multiplayer && (out.max_players || 1) < 2 && b.maxPlayers !== undefined) {
-    throw bad('Multiplayer games need max players of at least 2.');
-  }
-  return out;
-}
-
 router.get('/games', requireAdmin, ah(async (_req, res) => {
-  const rows = await db.many(`${GAME_SELECT} ORDER BY g.created_at DESC`);
+  const rows = await db.many(`${GAME_SELECT} ORDER BY (g.review_status = 'pending') DESC, g.created_at DESC`);
   res.json({ games: rows.map((g) => presentGame(g, { full: true })) });
 }));
 
@@ -98,6 +71,7 @@ router.patch('/games/:id', requireAdmin, ah(async (req, res) => {
   const id = int(req.params.id, { required: true, min: 1 });
   const f = gameFields(req.body || {}, true);
   if (!Object.keys(f).length) throw bad('Nothing to update.');
+  if (f.enabled === true) { f.review_status = 'approved'; f.review_note = ''; } // enabling a game approves it
   const cols = Object.keys(f);
   const vals = Object.values(f);
   vals.push(id);
@@ -120,6 +94,28 @@ router.patch('/games/:id', requireAdmin, ah(async (req, res) => {
   await logAction(req.user.id, null, 'game_update', '', { gameId: id, fields: cols });
   const full = await db.one(`${GAME_SELECT} WHERE g.id = $1`, [id]);
   res.json({ game: presentGame(full, { full: true }) });
+}));
+
+// Approve or reject a game a player submitted.
+router.post('/games/:id/review', requireAdmin, ah(async (req, res) => {
+  const id = int(req.params.id, { required: true, min: 1 });
+  const action = oneOf(req.body.action, ['approve', 'reject'], 'Action');
+  if (!action) throw bad('Choose approve or reject.');
+  const note = str(req.body.note, { name: 'Note', max: 500 }) || '';
+  const g = await db.one(
+    `UPDATE games SET review_status = $1, review_note = $2, enabled = $3, updated_at = NOW() WHERE id = $4 RETURNING *`,
+    [action === 'approve' ? 'approved' : 'rejected', note, action === 'approve', id]);
+  if (!g) throw notFound('Game not found.');
+  if (action === 'approve') await ensureGameChatRoom(g);
+  await logAction(req.user.id, g.created_by, action === 'approve' ? 'game_approve' : 'game_reject', note, { gameId: id, title: g.title });
+  if (g.created_by && g.created_by !== req.user.id) {
+    await notify(g.created_by, {
+      type: 'moderation',
+      title: action === 'approve' ? `Your game "${g.title}" is now live!` : `Your game "${g.title}" was not approved`,
+      body: note, link: action === 'approve' ? `/game/${g.slug}` : '/creator',
+    });
+  }
+  res.json({ ok: true });
 }));
 
 router.delete('/games/:id', requireAdmin, ah(async (req, res) => {

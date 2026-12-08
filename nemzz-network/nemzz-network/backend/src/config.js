@@ -25,6 +25,8 @@ const config = {
   // Optional email (Resend.com). Without it, verification/reset links are written to the server log.
   resendApiKey: process.env.RESEND_API_KEY || '',
   emailFrom: process.env.EMAIL_FROM || 'Nemzz Network <onboarding@resend.dev>',
+  // true = games published by players go live immediately; false = an admin must approve them first
+  autoApproveGames: process.env.AUTO_APPROVE_GAMES === 'true',
   sessionDaysRemember: 30,
   sessionHoursShort: 24,
 };
