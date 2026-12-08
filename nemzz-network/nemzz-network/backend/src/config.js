@@ -25,13 +25,18 @@ const config = {
   // Email. Render's free plan blocks SMTP (Gmail app passwords won't work), so email is sent over HTTPS.
   // Brevo (free, no domain needed): BREVO_API_KEY + EMAIL_FROM_ADDRESS (the sender you verified in Brevo, e.g. your Gmail).
   // Resend: RESEND_API_KEY + EMAIL_FROM. Without either, links are written to the server log instead.
+  // Gmail via Google Apps Script (free, sends from your own Gmail, ~100/day). See backend/email-relay/gmail-relay.gs
+  gmailScriptUrl: (process.env.GMAIL_SCRIPT_URL || '').trim(),
+  gmailScriptSecret: process.env.GMAIL_SCRIPT_SECRET || '',
   brevoApiKey: process.env.BREVO_API_KEY || '',
   resendApiKey: process.env.RESEND_API_KEY || '',
   emailFrom: process.env.EMAIL_FROM || 'Nemzz Network <onboarding@resend.dev>',
   emailFromAddress: process.env.EMAIL_FROM_ADDRESS || ((process.env.EMAIL_FROM || '').match(/<([^>]+)>/) || [])[1] || '',
   emailFromName: process.env.EMAIL_FROM_NAME || ((process.env.EMAIL_FROM || '').split('<')[0].trim()) || 'Nemzz Network',
   // Max players emailed per announcement (protects the free daily email limit)
-  announcementEmailLimit: Number(process.env.ANNOUNCEMENT_EMAIL_LIMIT) || 250,
+  // (defaults: 250 with Brevo/Resend, 40 with only the Gmail relay so sign-up emails still have room that day)
+  announcementEmailLimit: Number(process.env.ANNOUNCEMENT_EMAIL_LIMIT)
+    || (process.env.BREVO_API_KEY || process.env.RESEND_API_KEY ? 250 : 40),
   // true = games published by players go live immediately; false = an admin must approve them first
   autoApproveGames: process.env.AUTO_APPROVE_GAMES === 'true',
   sessionDaysRemember: 30,
@@ -49,6 +54,9 @@ if (!config.sessionSecret || config.sessionSecret.length < 32) {
   }
   config.sessionSecret = config.sessionSecret || 'dev-only-insecure-secret-change-me-0123456789';
   console.warn('[config] Using a development SESSION_SECRET. Never do this in production.');
+}
+if (config.gmailScriptUrl && config.gmailScriptSecret.length < 16) {
+  console.warn('[config] GMAIL_SCRIPT_URL is set but GMAIL_SCRIPT_SECRET is missing or shorter than 16 characters — Gmail emails are disabled.');
 }
 if (config.brevoApiKey && !config.emailFromAddress) {
   console.warn('[config] BREVO_API_KEY is set but EMAIL_FROM_ADDRESS is empty — emails will be rejected. Set it to the sender you verified in Brevo.');

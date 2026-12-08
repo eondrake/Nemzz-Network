@@ -2,53 +2,76 @@
 const config = require('./config');
 
 /**
- * Email delivery. Two providers are supported, both over HTTPS (Render's free plan blocks SMTP ports):
- *   - Brevo  (BREVO_API_KEY)  — free 300 emails/day, can send from a verified Gmail address, no domain needed
- *   - Resend (RESEND_API_KEY) — needs your own domain to email anyone other than yourself
- * Without either key nothing is sent: links are printed to the server log instead.
- * Returns true only if the provider accepted the message.
+ * Email delivery over HTTPS (Render's free plan blocks SMTP ports, so no direct Gmail/SMTP).
+ * Providers are tried in this order; if one fails (e.g. its daily limit is used up) the next one is tried:
+ *   1. Gmail relay  (GMAIL_SCRIPT_URL + GMAIL_SCRIPT_SECRET) — free, sends from your own Gmail, ~100/day
+ *   2. Brevo        (BREVO_API_KEY + EMAIL_FROM)            — free 300/day
+ *   3. Resend       (RESEND_API_KEY + EMAIL_FROM)           — needs your own domain
+ * Without any provider nothing is sent: links are printed to the server log instead.
+ * Returns true only if a provider accepted the message.
  */
-function provider() {
-  if (config.brevoApiKey) return 'brevo';
-  if (config.resendApiKey) return 'resend';
-  return null;
+function providers() {
+  const list = [];
+  if (config.gmailScriptUrl && config.gmailScriptSecret.length >= 16) list.push('gmail');
+  if (config.brevoApiKey) list.push('brevo');
+  if (config.resendApiKey) list.push('resend');
+  return list;
 }
-const emailEnabled = () => !!provider();
+const emailEnabled = () => providers().length > 0;
 
-async function sendEmail({ to, subject, html, text }) {
-  const p = provider();
-  if (!p) {
-    console.log(`[email:not-configured] To: ${to} | ${subject}\n${text}`);
-    return false;
-  }
-  try {
-    let res;
-    if (p === 'brevo') {
-      res = await fetch('https://api.brevo.com/v3/smtp/email', {
-        method: 'POST',
-        headers: { 'api-key': config.brevoApiKey, 'Content-Type': 'application/json', Accept: 'application/json' },
-        body: JSON.stringify({
-          sender: { name: config.emailFromName, email: config.emailFromAddress },
-          to: [{ email: to }],
-          subject, htmlContent: html, textContent: text,
-        }),
-      });
-    } else {
-      res = await fetch('https://api.resend.com/emails', {
-        method: 'POST',
-        headers: { Authorization: `Bearer ${config.resendApiKey}`, 'Content-Type': 'application/json' },
-        body: JSON.stringify({ from: config.emailFrom, to: [to], subject, html, text }),
-      });
-    }
-    if (!res.ok) {
-      console.error(`[email:${p}] provider error`, res.status, await res.text());
-      return false;
+async function sendWith(p, { to, subject, html, text }) {
+  if (p === 'gmail') {
+    const res = await fetch(config.gmailScriptUrl, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ secret: config.gmailScriptSecret, to, subject, html, text, name: config.emailFromName }),
+      redirect: 'follow',
+    });
+    const raw = await res.text();
+    let data = null;
+    try { data = JSON.parse(raw); } catch (_) { /* Google returned an HTML error page */ }
+    if (!res.ok || !data || !data.ok) {
+      throw new Error(`Gmail relay refused: ${data && data.error ? data.error : `HTTP ${res.status} ${raw.slice(0, 120)}`}`);
     }
     return true;
-  } catch (err) {
-    console.error(`[email:${p}] send failed`, err.message);
+  }
+  let res;
+  if (p === 'brevo') {
+    res = await fetch('https://api.brevo.com/v3/smtp/email', {
+      method: 'POST',
+      headers: { 'api-key': config.brevoApiKey, 'Content-Type': 'application/json', Accept: 'application/json' },
+      body: JSON.stringify({
+        sender: { name: config.emailFromName, email: config.emailFromAddress },
+        to: [{ email: to }], subject, htmlContent: html, textContent: text,
+      }),
+    });
+  } else {
+    res = await fetch('https://api.resend.com/emails', {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${config.resendApiKey}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ from: config.emailFrom, to: [to], subject, html, text }),
+    });
+  }
+  if (!res.ok) throw new Error(`HTTP ${res.status} ${(await res.text()).slice(0, 200)}`);
+  return true;
+}
+
+async function sendEmail(msg) {
+  const list = providers();
+  if (!list.length) {
+    console.log(`[email:not-configured] To: ${msg.to} | ${msg.subject}\n${msg.text}`);
     return false;
   }
+  for (const p of list) {
+    try {
+      await sendWith(p, msg);
+      return true;
+    } catch (err) {
+      console.error(`[email:${p}] ${err.message}${list.indexOf(p) < list.length - 1 ? ' — trying next provider' : ''}`);
+    }
+  }
+  console.log(`[email:failed] To: ${msg.to} | ${msg.subject}\n${msg.text}`);
+  return false;
 }
 
 function linkTo(hashPath) {
