@@ -2829,6 +2829,8 @@ async function adminAnnouncements(body, tok) {
   body.innerHTML = `<div class="panel stack" style="margin-bottom:20px"><h2>New announcement</h2>
       <label class="field">Title<input class="input" id="anT" maxlength="140"></label><label class="field">Message<textarea class="input" id="anB" maxlength="2000"></textarea></label>
       <label class="check"><input type="checkbox" id="anN" checked>Also send a notification to every player (respects their settings)</label>
+      ${state.config.emailEnabled ? '<label class="check"><input type="checkbox" id="anE">Also send it by email (players who allow announcements; up to 250 per announcement on the free plan)</label>'
+        : `<p class="tiny muted">${ic('mail-x', 'style="width:13px;height:13px"')} Email isn’t set up on the server, so announcements can’t be emailed yet.</p>`}
       <div><button class="btn primary" id="anS">${ic('megaphone')}Publish announcement</button></div></div>
     <div class="panel tight">${announcements.length ? `<div class="list">${announcements.map((a) => `<div class="list-item"><div class="grow"><b>${esc(a.title)}</b><div class="small muted" style="white-space:pre-wrap">${esc(a.body)}</div><div class="tiny dim">By ${esc(a.author || '–')} ${timeAgo(a.createdAt)}</div></div>
       <label class="row small" title="Shown on the home page"><span class="muted">On home</span><span class="switch"><input type="checkbox" data-aact="${a.id}" ${a.active ? 'checked' : ''} aria-label="Show on home"><span></span></span></label>
@@ -2836,7 +2838,10 @@ async function adminAnnouncements(body, tok) {
   icons();
   $('#anS').onclick = async (e) => {
     e.target.disabled = true;
-    try { const r = await api('/api/admin/announcements', { method: 'POST', body: { title: $('#anT').value, body: $('#anB').value, notify: $('#anN').checked } }); toast(`Announcement published${r.notified ? `, ${r.notified} players notified` : ''}.`, 'ok'); router(); }
+    try {
+      const r = await api('/api/admin/announcements', { method: 'POST', body: { title: $('#anT').value, body: $('#anB').value, notify: $('#anN').checked, email: !!($('#anE') && $('#anE').checked) } });
+      toast(`Announcement published${r.notified ? `, ${r.notified} players notified` : ''}${r.emailQueued ? `, emailing ${r.emailQueued} players` : ''}.`, 'ok'); router();
+    }
     catch (err) { toastErr(err); e.target.disabled = false; }
   };
   $$('[data-aact]', body).forEach((el) => { el.onchange = async () => { try { await api('/api/admin/announcements/' + el.dataset.aact, { method: 'PATCH', body: { active: el.checked } }); } catch (e) { el.checked = !el.checked; toastErr(e); } }; });

@@ -8,6 +8,8 @@ const { publicUser, USER_COLS } = require('../social');
 const { GAME_SELECT, presentGame, gameFields: sharedGameFields } = require('../games-util');
 const gameFields = (b, partial) => sharedGameFields(b, partial, { adminFields: true });
 const { notify, getIo } = require('../notify');
+const config = require('../config');
+const { emailEnabled, sendAnnouncement } = require('../email');
 const { ensureGameChatRoom } = require('./games');
 
 const router = express.Router();
@@ -372,7 +374,24 @@ router.post('/announcements', requireAdmin, ah(async (req, res) => {
     const io = getIo();
     if (io) io.emit('announcement:new', { id: a.id, title: a.title, body: a.body, createdAt: a.created_at });
   }
-  res.status(201).json({ announcement: a, notified });
+  // Optional: also email players who allow community announcements (sent in the background, capped per announcement).
+  let emailQueued = 0;
+  if (bool(req.body.email) && emailEnabled()) {
+    const recipients = await db.many(`
+      SELECT u.email, u.username FROM users u JOIN profiles p ON p.user_id = u.id
+       WHERE u.status = 'active' AND p.notify_community
+       ORDER BY u.email_verified DESC, u.last_seen_at DESC NULLS LAST LIMIT $1`, [config.announcementEmailLimit]);
+    emailQueued = recipients.length;
+    (async () => {
+      let sent = 0;
+      for (const r of recipients) {
+        if (await sendAnnouncement(r.email, r.username, title, body)) sent += 1;
+        await new Promise((ok) => setTimeout(ok, 250)); // stay well under provider rate limits
+      }
+      console.log(`[announcement] emailed ${sent}/${recipients.length} players for "${title}"`);
+    })().catch((e) => console.error('[announcement] email batch failed', e.message));
+  }
+  res.status(201).json({ announcement: a, notified, emailQueued });
 }));
 
 router.patch('/announcements/:id', requireAdmin, ah(async (req, res) => {

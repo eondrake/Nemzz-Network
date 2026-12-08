@@ -22,9 +22,16 @@ const config = {
   adminSetupCode: process.env.ADMIN_SETUP_CODE || '',
   // Optional: comma-separated hostnames allowed for game embeds, e.g. "pages.dev,mygames.com". Empty = any https host.
   allowedGameHosts: list(process.env.ALLOWED_GAME_HOSTS).map((h) => h.toLowerCase()),
-  // Optional email (Resend.com). Without it, verification/reset links are written to the server log.
+  // Email. Render's free plan blocks SMTP (Gmail app passwords won't work), so email is sent over HTTPS.
+  // Brevo (free, no domain needed): BREVO_API_KEY + EMAIL_FROM_ADDRESS (the sender you verified in Brevo, e.g. your Gmail).
+  // Resend: RESEND_API_KEY + EMAIL_FROM. Without either, links are written to the server log instead.
+  brevoApiKey: process.env.BREVO_API_KEY || '',
   resendApiKey: process.env.RESEND_API_KEY || '',
   emailFrom: process.env.EMAIL_FROM || 'Nemzz Network <onboarding@resend.dev>',
+  emailFromAddress: process.env.EMAIL_FROM_ADDRESS || ((process.env.EMAIL_FROM || '').match(/<([^>]+)>/) || [])[1] || '',
+  emailFromName: process.env.EMAIL_FROM_NAME || ((process.env.EMAIL_FROM || '').split('<')[0].trim()) || 'Nemzz Network',
+  // Max players emailed per announcement (protects the free daily email limit)
+  announcementEmailLimit: Number(process.env.ANNOUNCEMENT_EMAIL_LIMIT) || 250,
   // true = games published by players go live immediately; false = an admin must approve them first
   autoApproveGames: process.env.AUTO_APPROVE_GAMES === 'true',
   sessionDaysRemember: 30,
@@ -42,6 +49,9 @@ if (!config.sessionSecret || config.sessionSecret.length < 32) {
   }
   config.sessionSecret = config.sessionSecret || 'dev-only-insecure-secret-change-me-0123456789';
   console.warn('[config] Using a development SESSION_SECRET. Never do this in production.');
+}
+if (config.brevoApiKey && !config.emailFromAddress) {
+  console.warn('[config] BREVO_API_KEY is set but EMAIL_FROM_ADDRESS is empty — emails will be rejected. Set it to the sender you verified in Brevo.');
 }
 if (config.isProd && config.clientOrigins.length === 0) {
   console.warn('[config] CLIENT_ORIGIN is empty — every website origin will be allowed to call the API.');
