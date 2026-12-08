@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Nemzz Orbs — multiplayer test game</title>
+<style>
+  html,body{margin:0;height:100%;background:#0a0716;color:#efeaff;font-family:system-ui,sans-serif;overflow:hidden}
+  canvas{display:block;width:100%;height:100%;touch-action:none}
+  #hud{position:fixed;left:12px;top:10px;font-size:13px;line-height:1.5;background:rgba(20,15,42,.8);padding:8px 12px;border-radius:10px;pointer-events:none}
+</style>
+<script src="nemzz-sdk.js"></script>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="hud">Connecting to Nemzz…</div>
+<script>
+// A tiny multiplayer test: every player is an orb. Move with arrow keys / WASD or by tapping.
+// Positions are broadcast through Nemzz Network rooms so you can verify real multiplayer.
+const c = document.getElementById('c'), ctx = c.getContext('2d'), hud = document.getElementById('hud');
+const players = new Map(); // id -> {x,y,name,color,seen}
+const keys = {};
+let me = { id: 'local', name: 'You', x: 0.5, y: 0.5, color: '#A774FF' };
+const colors = ['#A774FF', '#5B8CFF', '#3DDC97', '#F5B94A', '#FF6B81', '#22C3E6'];
+function resize() { c.width = innerWidth * devicePixelRatio; c.height = innerHeight * devicePixelRatio; }
+addEventListener('resize', resize); resize();
+addEventListener('keydown', (e) => { keys[e.key.toLowerCase()] = true; });
+addEventListener('keyup', (e) => { keys[e.key.toLowerCase()] = false; });
+c.addEventListener('pointerdown', (e) => { me.tx = e.clientX / innerWidth; me.ty = e.clientY / innerHeight; });
+
+Nemzz.ready().then(({ user, room, inNemzz }) => {
+  if (user) me = { ...me, id: user.id, name: user.displayName, color: colors[user.id % colors.length] };
+  const status = () => {
+    const r = Nemzz.room;
+    hud.innerHTML = !inNemzz ? 'Not running inside Nemzz Network — single player.'
+      : !r ? `Hi ${me.name}! Open this game from a Nemzz multiplayer room to play with others.`
+        : `Room ${r.code} · ${r.players.length} player(s) · ${Nemzz.connected ? 'connected' : 'reconnecting…'}<br>Move: arrows / WASD / tap`;
+  };
+  status();
+  Nemzz.onRoomChange((r) => { if (r) { const ids = new Set(r.players.map((p) => p.id)); for (const id of players.keys()) if (!ids.has(id)) players.delete(id); } status(); });
+  Nemzz.onConnectionChange(status);
+  Nemzz.on('pos', (d, from) => { players.set(from.id, { ...d, name: from.username, color: colors[from.id % colors.length], seen: Date.now() }); });
+  if (room) setInterval(() => Nemzz.send('pos', { x: me.x, y: me.y }), 100);
+});
+
+function loop() {
+  const s = 0.008;
+  if (keys.arrowleft || keys.a) me.x -= s; if (keys.arrowright || keys.d) me.x += s;
+  if (keys.arrowup || keys.w) me.y -= s; if (keys.arrowdown || keys.s) me.y += s;
+  if (me.tx !== undefined) { me.x += (me.tx - me.x) * 0.08; me.y += (me.ty - me.y) * 0.08; }
+  me.x = Math.max(0.02, Math.min(0.98, me.x)); me.y = Math.max(0.02, Math.min(0.98, me.y));
+  ctx.clearRect(0, 0, c.width, c.height);
+  const draw = (p, label) => {
+    const x = p.x * c.width, y = p.y * c.height, r = 18 * devicePixelRatio;
+    ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fillStyle = p.color; ctx.fill();
+    ctx.fillStyle = '#efeaff'; ctx.font = `${12 * devicePixelRatio}px system-ui`; ctx.textAlign = 'center'; ctx.fillText(label, x, y - r - 6 * devicePixelRatio);
+  };
+  for (const [id, p] of players) { if (Date.now() - p.seen > 5000) players.delete(id); else draw(p, p.name); }
+  draw(me, me.name + ' (you)');
+  requestAnimationFrame(loop);
+}
+loop();
+</script>
+</body>
+</html>

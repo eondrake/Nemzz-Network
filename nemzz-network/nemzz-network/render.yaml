@@ -1,0 +1,32 @@
+# Render Blueprint for NEMZZ NETWORK (optional — you can also create the services by hand, see README).
+# Render → New → Blueprint → pick your GitHub repo. It creates the database and the API together.
+databases:
+  - name: nemzz-db
+    plan: free            # free databases expire after 30 days on Render; choose a paid plan for production
+    databaseName: nemzz
+    user: nemzz
+
+services:
+  - type: web
+    name: nemzz-api
+    runtime: node
+    plan: free            # free services sleep after 15 minutes idle; "starter" stays awake (recommended for multiplayer)
+    rootDir: backend
+    buildCommand: npm install
+    startCommand: npm start
+    healthCheckPath: /health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: DATABASE_URL
+        fromDatabase:
+          name: nemzz-db
+          property: connectionString
+      - key: SESSION_SECRET
+        generateValue: true
+      - key: CLIENT_ORIGIN
+        sync: false       # you will be asked for this — your Cloudflare Pages URL
+      - key: APP_URL
+        sync: false
+      - key: ADMIN_SETUP_CODE
+        sync: false
