@@ -18,6 +18,8 @@ const config = {
   clientOrigins: list(process.env.CLIENT_ORIGIN),
   // Public URL of the frontend, used in email links (verification / password reset)
   appUrl: (process.env.APP_URL || list(process.env.CLIENT_ORIGIN)[0] || '').replace(/\/$/, ''),
+  // Sign in with Google: the OAuth Web client ID from Google Cloud Console (ends with .apps.googleusercontent.com)
+  googleClientId: (process.env.GOOGLE_CLIENT_ID || '').trim(),
   // Secret code that lets a logged-in user claim the admin role (Settings → Account → Admin access)
   adminSetupCode: process.env.ADMIN_SETUP_CODE || '',
   // Optional: comma-separated hostnames allowed for game embeds, e.g. "pages.dev,mygames.com". Empty = any https host.
@@ -37,8 +39,8 @@ const config = {
   // (defaults: 250 with Brevo/Resend, 40 with only the Gmail relay so sign-up emails still have room that day)
   announcementEmailLimit: Number(process.env.ANNOUNCEMENT_EMAIL_LIMIT)
     || (process.env.BREVO_API_KEY || process.env.RESEND_API_KEY ? 250 : 40),
-  // true = games published by players go live immediately; false = an admin must approve them first
-  autoApproveGames: process.env.AUTO_APPROVE_GAMES === 'true',
+  // Games published by players go live immediately. Set AUTO_APPROVE_GAMES=false to require admin approval.
+  autoApproveGames: process.env.AUTO_APPROVE_GAMES !== 'false',
   sessionDaysRemember: 30,
   sessionHoursShort: 24,
 };

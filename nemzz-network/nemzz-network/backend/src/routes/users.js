@@ -132,7 +132,7 @@ function achievementsFor(s, emailVerified) {
     ['squad', 'Squad Leader', 'Have 10 friends', s.friends, 10],
     ['critic', 'Critic', 'Write a game review', s.reviews, 1],
     ['voice', 'Community Voice', 'Send 10 community messages', s.community_messages, 10],
-    ['verified', 'Verified', 'Verify your email address', emailVerified ? 1 : 0, 1],
+    ['verified', 'Verified', 'Connect your Google account', emailVerified ? 1 : 0, 1],
   ];
   return list.map(([id, name, description, value, goal]) => ({
     id, name, description, progress: Math.min(Number(value) || 0, goal), goal, unlocked: (Number(value) || 0) >= goal,

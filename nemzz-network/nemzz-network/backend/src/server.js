@@ -58,6 +58,7 @@ app.get('/api/config', (_req, res) => res.json({
   adminSetupEnabled: !!config.adminSetupCode && config.adminSetupCode.length >= 12,
   allowedGameHosts: config.allowedGameHosts,
   autoApproveGames: config.autoApproveGames,
+  googleClientId: config.googleClientId || null,
 }));
 
 app.use('/api/auth', require('./routes/auth').router);
