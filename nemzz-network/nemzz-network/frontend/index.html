@@ -3527,6 +3527,112 @@ const coinNode = (pos) => SPart('Coin', pos, [0.6, 3, 3], '#ffcc00', 'Neon', { C
 const killNode = (pos, size = [8, 1, 8]) => SPart('KillBrick', pos, size, '#ff2a2a', 'Neon', {}, [SScript('Kill', LUA_KILL)]);
 const label3d = (text, offset = [0, 3, 0]) => SN('BillboardGui', 'BillboardGui', { Size: [0, 220, 0, 50], StudsOffset: offset }, [SN('TextLabel', 'TextLabel', { Size: [1, 0, 1, 0], BackgroundTransparency: 1, Text: text, TextScaled: true, TextColor3: '#ffffff', Font: 'GothamBold', TextStrokeTransparency: 0.3 })]);
 
+
+const LUA_SWORD = `
+local tool = script.Parent
+local handle = tool:WaitForChild("Handle")
+local swinging = false
+local hitList = {}
+tool.Activated:Connect(function()
+  if swinging then return end
+  swinging = true
+  hitList = {}
+  local hum = tool.Parent:FindFirstChildOfClass("Humanoid")
+  local slash = Instance.new("Animation")
+  slash.AnimationId = "nemzz://anim/toolslash"
+  hum:LoadAnimation(slash):Play()
+  wait(0.45)
+  swinging = false
+end)
+handle.Touched:Connect(function(hit)
+  if not swinging then return end
+  local hum = hit.Parent and hit.Parent:FindFirstChildOfClass("Humanoid")
+  if hum and hit.Parent ~= tool.Parent and not hitList[hum] then
+    hitList[hum] = true
+    hum:TakeDamage(25)
+  end
+end)`;
+const LUA_LASER = `
+local tool = script.Parent
+local player = game.Players.LocalPlayer
+local mouse = player:GetMouse()
+local ready = true
+tool.Activated:Connect(function()
+  if not ready then return end
+  ready = false
+  local from = tool.Handle.Position
+  local target = mouse.Hit.Position
+  local dir = (target - from).Unit * 300
+  local params = RaycastParams.new()
+  params.FilterDescendantsInstances = { tool.Parent }
+  local result = workspace:Raycast(from, dir, params)
+  local hitPos = result and result.Position or (from + dir)
+  local dist = (hitPos - from).Magnitude
+  local beam = Instance.new("Part")
+  beam.Anchored = true
+  beam.CanCollide = false
+  beam.Material = Enum.Material.Neon
+  beam.Color = Color3.fromRGB(255, 40, 60)
+  beam.Size = Vector3.new(0.2, 0.2, dist)
+  beam.CFrame = CFrame.lookAt((from + hitPos) / 2, hitPos)
+  beam.Parent = workspace
+  if result then
+    local hum = result.Instance.Parent:FindFirstChildOfClass("Humanoid")
+    if hum then hum:TakeDamage(20) end
+  end
+  wait(0.08)
+  beam:Destroy()
+  wait(0.25)
+  ready = true
+end)`;
+const LUA_COIL = (prop, value, normal) => `
+local tool = script.Parent
+local hum = nil
+tool.Equipped:Connect(function()
+  hum = tool.Parent:FindFirstChildOfClass("Humanoid")
+  if hum then hum.${prop} = ${value} end
+end)
+tool.Unequipped:Connect(function()
+  if hum then hum.${prop} = ${normal} end
+end)`;
+const LUA_EMOTE_PAD = `
+local pad = script.Parent
+local busy = {}
+pad.Touched:Connect(function(hit)
+  local hum = hit.Parent:FindFirstChildOfClass("Humanoid")
+  if hum and not busy[hum] then
+    busy[hum] = true
+    hum:PlayEmote("dance")
+    wait(4)
+    busy[hum] = nil
+  end
+end)`;
+const LUA_SHAKE = `
+local pad = script.Parent
+local ready = true
+pad.Touched:Connect(function(hit)
+  if not ready then return end
+  if not game.Players:GetPlayerFromCharacter(hit.Parent) then return end
+  ready = false
+  local e = Instance.new("Explosion")
+  e.Position = pad.Position + Vector3.new(0, 3, 0)
+  e.BlastPressure = 0
+  e.Parent = workspace
+  workspace.CurrentCamera:Shake(1, 0.6)
+  wait(2)
+  ready = true
+end)`;
+// A shuffling zombie walk and a stretched-arm ninja run, made for R15 (they work on R6 too).
+const ANIM_ZOMBIE = JSON.stringify({ rig: 'R15', length: 1.2, loop: true, priority: 'Core', keys: [
+  { t: 0, poses: { LeftUpperArm: [88, 0, 4], RightUpperArm: [92, 0, -4], LeftUpperLeg: [-18, 0, 0], RightUpperLeg: [18, 0, 0], RightLowerLeg: [-25, 0, 0], Head: [12, 0, 10], UpperTorso: [8, 0, 0] } },
+  { t: 0.6, poses: { LeftUpperArm: [94, 0, 4], RightUpperArm: [86, 0, -4], LeftUpperLeg: [18, 0, 0], RightUpperLeg: [-18, 0, 0], LeftLowerLeg: [-25, 0, 0], Head: [12, 0, -6], UpperTorso: [8, 0, 0] } },
+  { t: 1.2, poses: { LeftUpperArm: [88, 0, 4], RightUpperArm: [92, 0, -4], LeftUpperLeg: [-18, 0, 0], RightUpperLeg: [18, 0, 0], RightLowerLeg: [-25, 0, 0], Head: [12, 0, 10], UpperTorso: [8, 0, 0] } }] });
+const ANIM_NINJA = JSON.stringify({ rig: 'R15', length: 0.5, loop: true, priority: 'Core', keys: [
+  { t: 0, poses: { LeftUpperArm: [-70, 0, 0], RightUpperArm: [-70, 0, 0], LeftUpperLeg: [-65, 0, 0], RightUpperLeg: [55, 0, 0], RightLowerLeg: [-80, 0, 0], UpperTorso: [-22, 0, 0], Head: [-10, 0, 0] } },
+  { t: 0.25, poses: { LeftUpperArm: [-70, 0, 0], RightUpperArm: [-70, 0, 0], LeftUpperLeg: [55, 0, 0], RightUpperLeg: [-65, 0, 0], LeftLowerLeg: [-80, 0, 0], UpperTorso: [-22, 0, 0], Head: [-10, 0, 0] } },
+  { t: 0.5, poses: { LeftUpperArm: [-70, 0, 0], RightUpperArm: [-70, 0, 0], LeftUpperLeg: [-65, 0, 0], RightUpperLeg: [55, 0, 0], RightLowerLeg: [-80, 0, 0], UpperTorso: [-22, 0, 0], Head: [-10, 0, 0] } }] });
+const toolNode = (name, tip, handle, src, kids) => SN('Tool', name, { ToolTip: tip }, [SN('Part', 'Handle', Object.assign({ Anchored: false, CanCollide: false, Position: [0, 0, 0] }, handle), kids || []), SScript(name + 'Script', src)]);
+
 const STUDIO_TOOLBOX = [
   { cat: 'Obby', name: 'Kill brick', icon: 'skull', desc: 'Kills players who touch it.', node: () => killNode([0, 0.5, 0]) },
   { cat: 'Obby', name: 'Checkpoint', icon: 'flag', desc: 'Respawn here after dying.', node: () => SN('SpawnLocation', 'Checkpoint', { Position: [0, 0.5, 0], Size: [6, 1, 6], Anchored: true, Color: '#ffcc33', Material: 'SmoothPlastic', Enabled: false }, [SScript('Checkpoint', LUA_CHECKPOINT)]) },
@@ -3543,6 +3649,28 @@ const STUDIO_TOOLBOX = [
   { cat: 'Items', name: 'Teleporters', icon: 'radio-tower', desc: 'Two linked pads.', node: () => SN('Model', 'Teleporters', {}, [SPart('PadA', [0, 0.5, 0], [6, 1, 6], '#a855f7', 'Neon'), SPart('PadB', [30, 0.5, 0], [6, 1, 6], '#a855f7', 'Neon'), SScript('Teleport', LUA_TELEPORT)]) },
   { cat: 'Items', name: 'Door', icon: 'door-open', desc: 'Press E to open.', node: () => SPart('Door', [0, 5, 0], [8, 10, 1], '#7c5c46', 'WoodPlanks', {}, [SN('ProximityPrompt', 'ProximityPrompt', { ActionText: 'Open', ObjectText: 'Door' }), SScript('DoorScript', LUA_DOOR)]) },
   { cat: 'Items', name: 'Music speaker', icon: 'music', desc: 'Press E to play music.', node: () => SPart('Speaker', [0, 2, 0], [2, 4, 2], '#1b2a35', 'SmoothPlastic', {}, [SN('Sound', 'Sound', { SoundId: 'nemzz://music', Looped: true }), SN('ProximityPrompt', 'ProximityPrompt', { ActionText: 'Play music', ObjectText: 'Speaker' }), SScript('Music', LUA_MUSIC), SN('PointLight', 'Light', { Color: '#a774ff', Range: 10 })]) },
+  { cat: 'Tools', name: 'Sword', icon: 'sword', desc: 'Click to slash. 25 damage per hit.', script: { parent: 'StarterPack', node: () => toolNode('Sword', 'Slash', { Size: [0.4, 4, 0.4], Color: '#d7dde4', Material: 'Metal' }, LUA_SWORD, [SN('Trail', 'Trail', { Color: '#bfe3ff', ColorEnd: '#ffffff', Width: 0.6, Lifetime: 0.25 })]) } },
+  { cat: 'Tools', name: 'Laser gun', icon: 'crosshair', desc: 'Click where you aim. 20 damage.', script: { parent: 'StarterPack', node: () => toolNode('LaserGun', 'Pew pew', { Size: [0.5, 0.8, 2], Color: '#1b2a35', Material: 'Metal' }, LUA_LASER) } },
+  { cat: 'Tools', name: 'Speed coil', icon: 'gauge', desc: 'Run twice as fast while holding it.', script: { parent: 'StarterPack', node: () => toolNode('SpeedCoil', 'Go fast', { Size: [1, 1.4, 1], Color: '#3fdc6b', Material: 'Neon', Shape: 'Cylinder' }, LUA_COIL('WalkSpeed', 32, 16), [SN('Sparkles', 'Sparkles', { SparkleColor: '#3fdc6b' })]) } },
+  { cat: 'Tools', name: 'Gravity coil', icon: 'arrow-up-from-line', desc: 'Jump very high while holding it.', script: { parent: 'StarterPack', node: () => toolNode('GravityCoil', 'Jump high', { Size: [1, 1.4, 1], Color: '#a855f7', Material: 'Neon', Shape: 'Cylinder' }, LUA_COIL('JumpPower', 110, 50)) } },
+  { cat: 'Vehicles', name: 'Chair', icon: 'armchair', desc: 'Walk into it to sit. Jump to get up.', node: () => SN('Model', 'Chair', {}, [SN('Seat', 'Seat', { Position: [0, 1.5, 0], Size: [3, 1, 3], Anchored: true, Color: '#7c5c46', Material: 'WoodPlanks' }), SPart('Back', [0, 3.5, 1.25], [3, 3, 0.5], '#7c5c46', 'WoodPlanks'), SPart('Legs', [0, 0.5, 0], [2.6, 1, 2.6], '#5a4030', 'Wood')]) },
+  { cat: 'Vehicles', name: 'Car', icon: 'car-front', desc: 'Sit in the driver seat. W/S to drive, A/D to steer.', node: () => SN('Model', 'Car', {}, [
+    SN('VehicleSeat', 'VehicleSeat', { Position: [0, 2, 0.5], Size: [2, 1, 2], Anchored: true, Color: '#1b2a35', MaxSpeed: 50 }),
+    SPart('Body', [0, 1.1, 0], [6, 1.2, 10], '#c4281c', 'SmoothPlastic'), SPart('Hood', [0, 2.1, -3], [5.6, 0.8, 3.6], '#c4281c', 'SmoothPlastic'), SPart('Windshield', [0, 3, -1.2], [5.4, 1.6, 0.3], '#9fd8ff', 'Glass', { Transparency: 0.4 }),
+    ...[[-3, -3.2], [3, -3.2], [-3, 3.2], [3, 3.2]].map(([x, z], i) => SPart('Wheel' + (i + 1), [x, 0.9, z], [0.8, 1.8, 1.8], '#1b1b1b', 'SmoothPlastic', { Shape: 'Cylinder', Orientation: [0, 0, 90] })),
+    SPart('LightL', [-2, 1.4, -5.05], [1, 0.5, 0.1], '#fff6c8', 'Neon'), SPart('LightR', [2, 1.4, -5.05], [1, 0.5, 0.1], '#fff6c8', 'Neon')]) },
+  { cat: 'Effects', name: 'Star fountain', icon: 'sparkles', desc: 'Star particles that fade from gold to pink.', node: () => SPart('StarFountain', [0, 0.5, 0], [3, 1, 3], '#1b2a35', 'Metal', {}, [SN('ParticleEmitter', 'Stars', { Texture: 'Star', Color: '#ffd84a', ColorEnd: '#ff3aa0', Rate: 30, Size: 1, SizeEnd: 0.2, RotSpeed: 90, Speed: 8, Lifetime: 1.6 })]) },
+  { cat: 'Effects', name: 'Campfire', icon: 'flame', desc: 'Fire, smoke and a warm light.', node: () => SPart('Campfire', [0, 0.4, 0], [3, 0.8, 3], '#5a4030', 'Wood', {}, [SN('Fire', 'Fire', { Size: 4 }), SN('Smoke', 'Smoke', { Opacity: 0.3, Size: 2, RiseVelocity: 5 }), SN('PointLight', 'Light', { Color: '#ffb060', Range: 16, Brightness: 2 })]) },
+  { cat: 'Effects', name: 'Magic beam', icon: 'zap', desc: 'A glowing curved beam between two orbs.', node: () => SN('Model', 'MagicBeam', {}, [SPart('OrbA', [-8, 5, 0], [1.5, 1.5, 1.5], '#33a1ff', 'Neon', { Shape: 'Ball' }), SPart('OrbB', [8, 5, 0], [1.5, 1.5, 1.5], '#a855f7', 'Neon', { Shape: 'Ball' }, [SN('Beam', 'Beam', { Part0: 'Workspace.MagicBeam.OrbA', Part1: 'Workspace.MagicBeam.OrbB', Color: '#33a1ff', ColorEnd: '#a855f7', CurveSize: 4, Width0: 1, Width1: 1, Wobble: 0.4 })])]) },
+  { cat: 'Effects', name: 'Shake pad', icon: 'bomb', desc: 'Boom! Shakes the camera of whoever steps on it.', node: () => SPart('ShakePad', [0, 0.5, 0], [6, 1, 6], '#ff6a00', 'Neon', {}, [SScript('Shake', LUA_SHAKE)]) },
+  { cat: 'Effects', name: 'Dance pad', icon: 'music-2', desc: 'Step on it and your character dances.', node: () => SPart('DancePad', [0, 0.5, 0], [8, 1, 8], '#ff3aa0', 'Neon', {}, [SScript('Dance', LUA_EMOTE_PAD), SN('ParticleEmitter', 'Notes', { Texture: 'Heart', Color: '#ff7ac8', Rate: 6, Speed: 4, Size: 0.8, Lifetime: 1.4 })]) },
+  { cat: 'Effects', name: 'Sunset sky', icon: 'sunset', desc: 'Orange sky plus warm colours.', script: { multi: true, nodes: () => [['Lighting', SN('Sky', 'Sky', { SkyPreset: 'Sunset' })], ['Lighting', SN('ColorCorrectionEffect', 'WarmColors', { Saturation: 0.25, Contrast: 0.1, TintColor: '#fff1dd' })]] } },
+  { cat: 'Effects', name: 'Space sky', icon: 'orbit', desc: 'Stars and planets, plus glow.', script: { multi: true, nodes: () => [['Lighting', SN('Sky', 'Sky', { SkyPreset: 'Space' })], ['Lighting', SN('BloomEffect', 'Bloom', { Intensity: 1.5 })]] } },
+  { cat: 'Effects', name: 'Foggy air', icon: 'cloud-fog', desc: 'Atmosphere haze over the distance.', script: { parent: 'Lighting', node: () => SN('Atmosphere', 'Atmosphere', { Density: 0.5, Haze: 2 }) } },
+  { cat: 'Animation', name: 'Zombie walk', icon: 'footprints', desc: 'Every player walks like a zombie in your game.', script: { parent: 'StarterCharacterScripts', node: () => SN('Folder', 'Animate', {}, [SN('Animation', 'walk', { AnimationData: ANIM_ZOMBIE }), SN('Animation', 'run', { AnimationData: ANIM_ZOMBIE })]) } },
+  { cat: 'Animation', name: 'Ninja run', icon: 'wind', desc: 'Every player runs with arms behind them.', script: { parent: 'StarterCharacterScripts', node: () => SN('Folder', 'Animate', {}, [SN('Animation', 'walk', { AnimationData: ANIM_NINJA }), SN('Animation', 'run', { AnimationData: ANIM_NINJA })]) } },
+  { cat: 'Animation', name: 'R6 Dummy', icon: 'person-standing', desc: 'A classic blocky dummy (for the Animation Editor).', dummy: 'R6' },
+  { cat: 'Animation', name: 'R15 Dummy', icon: 'person-standing', desc: 'A 15-part dummy (for the Animation Editor).', dummy: 'R15' },
   { cat: 'Builds', name: 'Tree', icon: 'tree-pine', desc: 'Trunk and leaves.', node: () => SN('Model', 'Tree', {}, [SPart('Trunk', [0, 5, 0], [10, 2, 2], '#694028', 'Wood', { Shape: 'Cylinder', Orientation: [0, 0, 90] }), SPart('Leaves', [0, 11, 0], [9, 9, 9], '#287f47', 'Grass', { Shape: 'Ball' }), SPart('Leaves2', [2, 9, 2], [6, 6, 6], '#3a7d15', 'Grass', { Shape: 'Ball' })]) },
   { cat: 'Builds', name: 'House', icon: 'house', desc: 'Walls, roof and a door.', node: () => SN('Model', 'House', {}, [
     SPart('Floor', [0, 0.5, 0], [20, 1, 16], '#d7c59a', 'WoodPlanks'), SPart('BackWall', [0, 6, 7.5], [20, 10, 1], '#f2f3f3', 'Concrete'), SPart('LeftWall', [-9.5, 6, 0], [1, 10, 14], '#f2f3f3', 'Concrete'), SPart('RightWall', [9.5, 6, 0], [1, 10, 14], '#f2f3f3', 'Concrete'),
@@ -3638,7 +3766,7 @@ function studioDoc(data, cfg) {
   const json = (v) => JSON.stringify(v).replace(/</g, '\\u003c').replace(/[\u2028\u2029]/g, (c) => '\\u' + c.charCodeAt(0).toString(16));
   const csp = "default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval'; style-src 'unsafe-inline'; img-src https: data: blob:; font-src data:; media-src data: blob:";
   return `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no"><meta http-equiv="Content-Security-Policy" content="${csp}"><title>Nemzz Studio game</title></head><body>`
-    + `<script>${nzEngineSource()}<\/script><script>NZE.bootPlay(${json(data)}, ${json(cfg || {})});<\/script></body></html>`;
+    + `<script>${nzEngineSource()}<\/script><script>window.G = NZE.bootPlay(${json(data)}, ${json(cfg || {})});<\/script></body></html>`;
 }
 
 const STUDIO_CSS = `
@@ -3707,6 +3835,23 @@ const STUDIO_CSS = `
 .sx-ctab.on{background:var(--sx-p);color:#fff;border-top-color:var(--sx-a)}
 .sx-ctab svg{width:14px;height:14px}.sx-ctab .x{width:18px;height:18px;border-radius:4px;display:grid;place-items:center}.sx-ctab .x:hover{background:#3a3b48}
 .sx-stage{flex:1;position:relative;min-height:0;background:#101116}
+.sx-ref{display:inline-block;max-width:90px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;vertical-align:middle;margin-right:4px;color:#9fd0ff}
+.sx-anim{position:absolute;left:8px;right:8px;bottom:8px;height:min(270px,50%);background:rgba(28,29,36,.97);border:1px solid var(--sx-b);border-radius:12px;display:flex;flex-direction:column;z-index:5;box-shadow:0 10px 30px rgba(0,0,0,.45)}
+.ae-head{display:flex;align-items:center;gap:8px;padding:6px 8px;border-bottom:1px solid var(--sx-b);flex-wrap:wrap}.ae-head .sp{flex:1}.ae-head svg{width:16px;height:16px}
+.sx-m{color:var(--sx-m);font-size:12px}.ae-head input[type=number]{background:#101116;border:1px solid var(--sx-b);color:#fff;border-radius:6px;padding:2px 4px}
+.ae-body{flex:1;display:flex;min-height:0}
+.ae-list{flex:1;overflow:auto;position:relative;padding-bottom:6px}
+.ae-ruler{position:sticky;top:0;height:20px;margin-left:130px;margin-right:12px;background:#22232b;cursor:pointer;z-index:2;border-bottom:1px solid var(--sx-b)}
+.ae-ruler em{position:absolute;top:3px;font-style:normal;font-size:10px;color:var(--sx-m);transform:translateX(-50%)}
+.ae-time{position:absolute;top:0;width:2px;height:9999px;background:#ff4d6d;pointer-events:none}
+.ae-row{display:flex;align-items:center;height:22px;cursor:pointer}.ae-row:hover{background:rgba(255,255,255,.03)}.ae-row.on{background:var(--sx-sel)}
+.ae-row>span{width:130px;flex:none;padding-left:10px;font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ae-track{flex:1;position:relative;height:100%;margin-right:12px;border-left:1px solid var(--sx-b)}
+.ae-key{position:absolute;top:6px;width:9px;height:9px;background:#ffd23f;transform:translateX(-50%) rotate(45deg);border-radius:2px}.ae-key.cur{background:#ff4d6d;box-shadow:0 0 0 2px #fff}
+.ae-side{width:250px;flex:none;border-left:1px solid var(--sx-b);padding:8px 10px;overflow:auto;display:flex;flex-direction:column;gap:4px}
+.ae-s{display:grid;grid-template-columns:52px 1fr 52px;gap:6px;align-items:center;font-size:12px;color:var(--sx-m)}
+.ae-s input[type=number],.ae-s select{background:#101116;border:1px solid var(--sx-b);color:#fff;border-radius:6px;padding:2px 4px;width:100%}.ae-s select{grid-column:2/4}
+@media (max-width:760px){.ae-side{width:170px}.ae-row>span,.ae-ruler{width:auto}.ae-row>span{width:90px}.ae-ruler{margin-left:90px}}
 .sx-pane{position:absolute;inset:0}
 .sx-out{height:170px;flex:none;border-top:1px solid var(--sx-b);display:flex;flex-direction:column;background:#17181d}
 .sx-log{flex:1;overflow:auto;padding:4px 10px;font:12px/1.5 ui-monospace,Consolas,monospace;user-select:text}
@@ -3975,11 +4120,15 @@ async function pageStudio(m, _q, tok) {
   Q('#sxClear').onclick = () => { logEl.innerHTML = ''; };
 
   // ---------------- editor core ----------------
+  let refPick = null;
   let explorerDirty = true, propsDirty = true, saving = false, testing = null;
   const setStatus = (t) => { Q('#sxStatus').textContent = t; };
   const markDirty = () => { ed.dirty = true; setStatus('Unsaved changes'); };
   const ed = NZE.createEditor(Q('#sxViewport'), proj.data, {
-    onSelect: () => { propsDirty = true; explorerDirty = true; revealSelection(); },
+    onSelect: () => {
+      if (refPick) { const pick = refPick; const s = ed.sel.size === 1 ? [...ed.sel][0] : null; if (s && !pick.list.includes(s)) { refPick = null; ed.setPropMany(pick.list, pick.k, s); addLog('ok', `${pick.k} → ${s.Name}`); setTimeout(() => ed.select(pick.list), 0); } }
+      propsDirty = true; explorerDirty = true; revealSelection();
+    },
     onTree: () => { explorerDirty = true; propsDirty = true; },
     onDirty: () => markDirty(),
     onWorldChange: (type, inst, prop) => { if (type === 'tree' || prop === 'Name') explorerDirty = true; if (ed && ed.sel.has(inst)) propsDirty = true; },
@@ -4016,7 +4165,11 @@ async function pageStudio(m, _q, tok) {
       else if (cls === 'BillboardGui') { parent = firstPart(); if (!parent) return toast('Select a part first. The floating text appears above it.', 'err'); }
       else if (kind === 'GUI' && cls.startsWith('UI')) { parent = s && NZE.isA(s.ClassName, 'GuiObject') ? s : null; if (!parent) return toast(`Select a Frame, button or label first, then add ${cls}.`, 'err'); }
       else if (kind === 'GUI') { parent = isGuiCont(s) ? s : (S.StarterGui.children.find((x) => x.ClassName === 'ScreenGui') || ed.insert('ScreenGui', S.StarterGui)); }
-      else if (['PointLight', 'ParticleEmitter', 'Fire', 'ClickDetector', 'ProximityPrompt', 'Highlight'].includes(cls)) { parent = firstPart() || (s && s.ClassName === 'Model' ? s : null); if (!parent) return toast(`Select a part first, then add ${cls} to it.`, 'err'); }
+      else if (['Seat', 'VehicleSeat'].includes(cls)) parent = s && ['Model', 'Folder'].includes(s.ClassName) && W().inWorkspace(s) ? s : S.Workspace;
+      else if (['Sky', 'Atmosphere', 'BlurEffect', 'ColorCorrectionEffect', 'BloomEffect'].includes(cls)) parent = S.Lighting;
+      else if (cls === 'Tool') parent = S.StarterPack;
+      else if (cls === 'Animation') parent = s && (s.ClassName === 'Folder' || s.ClassName === 'Tool') ? s : S.ReplicatedStorage;
+      else if (['PointLight', 'ParticleEmitter', 'Fire', 'Smoke', 'Sparkles', 'Trail', 'Beam', 'ClickDetector', 'ProximityPrompt', 'Highlight'].includes(cls)) { parent = firstPart() || (s && s.ClassName === 'Model' ? s : null); if (!parent) return toast(`Select a part first, then add ${cls} to it.`, 'err'); }
       else if (cls === 'Script') parent = s && !s.service && !NZE.isA(s.ClassName, 'LuaSourceContainer') ? s : S.ServerScriptService;
       else if (cls === 'LocalScript') parent = s && (isGuiCont(s) || s.ClassName === 'StarterPlayerScripts' || s.ClassName === 'StarterCharacterScripts') ? s : S.StarterPlayerScripts;
       else if (cls === 'ModuleScript') parent = s && !NZE.isA(s.ClassName, 'LuaSourceContainer') ? s : S.ReplicatedStorage;
@@ -4024,11 +4177,13 @@ async function pageStudio(m, _q, tok) {
       else parent = s || S.Workspace;
     }
     const inst = ed.insert(cls, parent, opts);
+    if (inst && cls === 'Tool') { const h = ed.insert('Part', inst); if (h) { ed.setPropMany([h], 'Name', 'Handle'); ed.setPropMany([h], 'Size', new T.V3(1, 1, 3)); ed.setPropMany([h], 'Anchored', false); ed.setPropMany([h], 'CanCollide', false); } ed.select([inst]); addLog('info', 'Added a Tool to StarterPack with a Handle part. Add a Script inside it and use tool.Activated.'); }
     if (inst && NZE.isA(inst.ClassName, 'LuaSourceContainer')) openScript(inst);
     return inst;
   }
   const insertTree = (node, parentName) => { const p = parentName ? W().S[parentName] : null; return ed.addTree(node, p, !parentName); };
   const toolboxAdd = (item) => {
+    if (item.dummy) return addDummy(item.dummy);
     if (item.node) { const i = ed.addTree(item.node()); addLog('ok', `Added ${item.name}. ${item.desc}`); return i; }
     const sc = item.script;
     if (sc.multi) { ed.checkpoint(); for (const [svc, node] of sc.nodes()) { const inst = NZE.deserialize(node); if (inst) inst.setParent(W().S[svc]); } explorerDirty = true; addLog('ok', `Added ${item.name}. ${item.desc}`); return null; }
@@ -4037,6 +4192,155 @@ async function pageStudio(m, _q, tok) {
     return inst;
   };
 
+
+  const snapData = () => { if (AE) AE.pv.restore(); const d = ed.serialize(); if (AE) applyAnim(); return d; };
+  // ---------------- rigs, Animation Editor, StarterCharacter, UGC accessories ----------------
+  const isRig = (m) => m && m.ClassName === 'Model' && m.find('HumanoidRootPart') && m.children.some((c) => c.ClassName === 'Humanoid');
+  const rigOfSel = () => { let s = one(); while (s && !isRig(s)) s = s.parent && !s.parent.service ? s.parent : null; return s; };
+  function addDummy(rig) {
+    const i = ed.addTree(NZE.dummyNode(rig));
+    addLog('ok', `Added an ${rig} Dummy. Select it and open AVATAR › Animation Editor, or build a hat on its head and use Publish accessory.`);
+    return i;
+  }
+  function setStarterCharacter() {
+    const m = rigOfSel(); if (!m) return toast('Select a character model first (a model with a Humanoid and a HumanoidRootPart). Tip: start from a Dummy.', 'err');
+    const SP = W().S.StarterPlayer; ed.checkpoint();
+    const old = SP.children.find((c) => c.Name === 'StarterCharacter'); if (old) old.destroy();
+    const copy = NZE.deserialize(NZE.serialize(m)); copy.Name = 'StarterCharacter'; copy.setParent(SP);
+    explorerDirty = true; addLog('ok', `“${m.Name}” is now everyone’s character in this game (StarterPlayer › StarterCharacter). Delete it to let players use their own avatars again.`);
+  }
+  // --- Animation Editor ---
+  const ANIM_SLOTS = ['idle', 'walk', 'run', 'jump', 'fall', 'climb', 'sit'];
+  const EASES = ['Linear', 'Sine', 'Quad', 'Back', 'Bounce', 'Elastic', 'Constant'];
+  let AE = null;
+  function closeAnimEditor() { if (!AE) return; AE.playing = false; AE.pv.restore(); AE.el.remove(); AE = null; }
+  function openAnimEditor(fromAnim) {
+    if (testing) return toast('Stop the play test first.', 'err');
+    const model = rigOfSel(); if (!model) return toast('Select a rig first. Insert one from AVATAR › R15 Dummy or R6 Dummy.', 'err');
+    closeAnimEditor();
+    const pv = NZE.rigPreview(model); if (!pv) return toast('That model is missing a HumanoidRootPart.', 'err');
+    const el = document.createElement('div'); el.className = 'sx-anim'; Q('#sxStage').appendChild(el);
+    AE = { el, pv, model, t: 0, playing: false, joint: pv.names[0], bound: fromAnim || null, data: { rig: pv.type === 'R6' ? 'R6' : 'R15', length: 2, loop: true, priority: 'Action', keys: [] } };
+    if (fromAnim && fromAnim.p.AnimationData) { try { const d = JSON.parse(fromAnim.p.AnimationData); if (d && Array.isArray(d.keys)) AE.data = Object.assign(AE.data, d); } catch (_) {} }
+    ed.select([model]); try { ed.cam.yaw = 0.55; ed.cam.pitch = 0; ed.focusSelection(); ed.cam.pos = ed.cam.pos.add(new T.V3(0, -3.2, 0)); } catch (_) {}
+    renderAnim(); applyAnim();
+    addLog('info', `Animation Editor: ${model.Name} (${pv.type}). Pick a joint, move the time marker, then drag the sliders. Every change makes a keyframe.`);
+  }
+  const keyAt = (t) => AE.data.keys.find((k) => Math.abs(k.t - t) < 0.02);
+  const curPose = () => (AE.pv.sample(AE.data, AE.t)[AE.joint] || [0, 0, 0, 0, 0, 0]);
+  function applyAnim() { if (AE) AE.pv.pose(AE.pv.sample(AE.data, AE.t)); }
+  function renderAnim() {
+    const A = AE; const d = A.data; const W_ = 100 / d.length;
+    const v = curPose(); const k = keyAt(A.t);
+    const rows = A.pv.names.map((n) => `<div class="ae-row ${n === A.joint ? 'on' : ''}" data-joint="${esc(n)}"><span>${esc(n)}</span><div class="ae-track">${d.keys.filter((x) => x.poses[n]).map((x) => `<i class="ae-key ${Math.abs(x.t - A.t) < 0.02 ? 'cur' : ''}" style="left:${x.t * W_}%" data-kt="${x.t}"></i>`).join('')}</div></div>`).join('');
+    const slider = (i, label, min, max, step) => `<label class="ae-s"><span>${label}</span><input type="range" min="${min}" max="${max}" step="${step}" value="${v[i]}" data-ax="${i}"><input type="number" step="${step}" value="${Math.round(v[i] * 100) / 100}" data-axn="${i}"></label>`;
+    A.el.innerHTML = `<div class="ae-head">${ic('clapperboard')}<b>Animation Editor</b><span class="sx-m">${esc(A.model.Name)} · ${esc(A.pv.type)}${A.bound ? ' · ' + esc(A.bound.Name) : ''}</span><span class="sp"></span>
+        <button class="sx-b" data-ae="play">${ic(A.playing ? 'pause' : 'play')}${A.playing ? 'Pause' : 'Play'}</button>
+        <label class="sx-m">Length <input type="number" min="0.1" max="30" step="0.1" value="${d.length}" data-ae-len style="width:56px"> s</label>
+        <label class="sx-m"><input type="checkbox" data-ae-loop ${d.loop ? 'checked' : ''}> Loop</label>
+        <button class="sx-b" data-ae="load">${ic('folder-open')}Load</button><button class="sx-b" data-ae="save">${ic('save')}Save</button><button class="sx-b pri" data-ae="use">${ic('footprints')}Use in game</button>
+        <button class="sx-ib" data-ae="close" title="Close the Animation Editor" aria-label="Close">${ic('x')}</button></div>
+      <div class="ae-body"><div class="ae-list"><div class="ae-ruler" data-ruler>${Array.from({ length: Math.floor(d.length / 0.5) + 1 }, (_, i) => `<em style="left:${i * 0.5 * W_}%">${i * 0.5}</em>`).join('')}<i class="ae-time" style="left:${A.t * W_}%"></i></div>${rows}</div>
+        <div class="ae-side"><b>${esc(A.joint)}</b><span class="sx-m">at ${A.t.toFixed(2)} s ${k && k.poses[A.joint] ? '· keyframe' : ''}</span>
+          ${slider(0, 'Turn X', -180, 180, 1)}${slider(1, 'Turn Y', -180, 180, 1)}${slider(2, 'Turn Z', -180, 180, 1)}${slider(3, 'Move X', -3, 3, 0.05)}${slider(4, 'Move Y', -3, 3, 0.05)}${slider(5, 'Move Z', -3, 3, 0.05)}
+          <label class="ae-s"><span>Easing</span><select data-ae-ease>${EASES.map((e) => `<option ${k && k.ease === e ? 'selected' : ''}>${e}</option>`).join('')}</select></label>
+          <div class="row" style="gap:6px;margin-top:6px"><button class="sx-b" data-ae="delkey" ${k && k.poses[A.joint] ? '' : 'disabled'}>${ic('trash-2')}Delete key</button><button class="sx-b" data-ae="zero">${ic('rotate-ccw')}Reset joint</button></div></div></div>`;
+    icons();
+  }
+  function setPoseValue(i, val) {
+    const A = AE; let k = keyAt(A.t);
+    if (!k) { k = { t: Math.round(A.t * 100) / 100, ease: 'Sine', poses: {} }; A.data.keys.push(k); A.data.keys.sort((a, b) => a.t - b.t); }
+    const cur = k.poses[A.joint] ? k.poses[A.joint].slice() : curPose().slice(); cur[i] = val; k.poses[A.joint] = cur;
+    applyAnim();
+  }
+  Q('#sxStage').addEventListener('input', (e) => {
+    if (!AE || !AE.el.contains(e.target)) return; const t = e.target;
+    if (t.dataset.ax !== undefined) { setPoseValue(+t.dataset.ax, +t.value); const n = AE.el.querySelector(`[data-axn="${t.dataset.ax}"]`); if (n) n.value = t.value; }
+  });
+  Q('#sxStage').addEventListener('change', (e) => {
+    if (!AE || !AE.el.contains(e.target)) return; const t = e.target;
+    if (t.dataset.axn !== undefined) { setPoseValue(+t.dataset.axn, +t.value || 0); renderAnim(); }
+    else if (t.dataset.ax !== undefined) renderAnim();
+    else if (t.dataset.aeLen !== undefined) { AE.data.length = Math.max(0.1, Math.min(30, +t.value || 1)); AE.data.keys = AE.data.keys.filter((k) => k.t <= AE.data.length + 0.001); AE.t = Math.min(AE.t, AE.data.length); renderAnim(); applyAnim(); }
+    else if (t.dataset.aeLoop !== undefined) AE.data.loop = t.checked;
+    else if (t.dataset.aeEase !== undefined) { const k = keyAt(AE.t); if (k) k.ease = t.value; applyAnim(); }
+  });
+  Q('#sxStage').addEventListener('keydown', (e) => { if (AE && AE.el.contains(e.target)) e.stopPropagation(); });
+  Q('#sxStage').addEventListener('click', (e) => {
+    if (!AE || !AE.el.contains(e.target)) return; const A = AE;
+    const key = e.target.closest('[data-kt]'); const row = e.target.closest('[data-joint]'); const track = e.target.closest('.ae-track, [data-ruler]');
+    if (key) { A.t = +key.dataset.kt; if (row) A.joint = row.dataset.joint; renderAnim(); applyAnim(); return; }
+    if (track) { const r = track.getBoundingClientRect(); A.t = Math.round(Math.max(0, Math.min(1, (e.clientX - r.left) / r.width)) * A.data.length * 20) / 20; if (row) A.joint = row.dataset.joint; renderAnim(); applyAnim(); return; }
+    if (row) { A.joint = row.dataset.joint; renderAnim(); return; }
+    const b = e.target.closest('[data-ae]'); if (!b) return;
+    const act = b.dataset.ae;
+    if (act === 'close') closeAnimEditor();
+    else if (act === 'play') { A.playing = !A.playing; let last = performance.now(); const step = (now) => { if (!AE || !AE.playing || AE !== A) return; A.t += (now - last) / 1000; last = now; if (A.t > A.data.length) { if (A.data.loop) A.t %= A.data.length; else { A.t = A.data.length; A.playing = false; renderAnim(); } } applyAnim(); const tm = A.el.querySelector('.ae-time'); if (tm) tm.style.left = (A.t / A.data.length * 100) + '%'; if (A.playing) requestAnimationFrame(step); }; renderAnim(); requestAnimationFrame(step); }
+    else if (act === 'delkey') { const k = keyAt(A.t); if (k) { delete k.poses[A.joint]; if (!Object.keys(k.poses).length) A.data.keys = A.data.keys.filter((x) => x !== k); } renderAnim(); applyAnim(); }
+    else if (act === 'zero') { for (let i = 0; i < 6; i++) setPoseValue(i, 0); renderAnim(); }
+    else if (act === 'load') {
+      const mine = []; const walk = (i) => { for (const c of i.children) { if (c.ClassName === 'Animation' && c.p.AnimationData) mine.push(c); walk(c); } }; walk(W().S.Workspace.parent);
+      menuAt(b, [...mine.map((a) => [a.parent.Name + ' › ' + a.Name, 'film', () => { const m = AE.model; closeAnimEditor(); ed.select([m]); openAnimEditor(a); }]),
+        ...Object.keys(NZE.BUILTIN_ANIMS).map((n) => ['Built-in: ' + n, 'sparkles', () => { const d = NZE.builtinAnim(n, A.pv.type === 'R6' ? 'R6' : 'R15'); A.data = { rig: A.pv.type === 'R6' ? 'R6' : 'R15', length: d.length, loop: d.loop, priority: d.priority, keys: d.keys.map((k) => ({ t: k.t, ease: k.ease, poses: JSON.parse(JSON.stringify(k.poses)) })) }; A.bound = null; A.t = 0; renderAnim(); applyAnim(); }])]);
+    } else if (act === 'save') saveAnim();
+    else if (act === 'use') menuAt(b, ANIM_SLOTS.map((s) => ['Use as ' + s, 'footprints', () => useAnimAs(s)]));
+  });
+  const animJson = () => JSON.stringify({ rig: AE.data.rig, length: AE.data.length, loop: AE.data.loop, priority: AE.data.priority, keys: AE.data.keys });
+  function saveAnim() {
+    if (!AE.data.keys.length) return toast('Add at least one keyframe first.', 'err');
+    let a = AE.bound && !AE.bound.destroyed ? AE.bound : null;
+    if (!a) { const name = (prompt('Name for this animation:', 'MyAnimation') || '').trim().slice(0, 60); if (!name) return; a = ed.insert('Animation', W().S.ReplicatedStorage); if (!a) return; ed.setPropMany([a], 'Name', name); AE.bound = a; }
+    ed.setPropMany([a], 'AnimationData', animJson()); explorerDirty = true; renderAnim();
+    addLog('ok', `Saved ${a.Name} in ${a.parent.Name}. Play it from a script: humanoid:LoadAnimation(game.ReplicatedStorage.${a.Name}):Play()`);
+  }
+  function useAnimAs(slot) {
+    if (!AE.data.keys.length) return toast('Add at least one keyframe first.', 'err');
+    const scs = W().S.StarterCharacterScripts; ed.checkpoint();
+    let f = scs.children.find((c) => c.Name === 'Animate'); if (!f) { f = ed.insert('Folder', scs); ed.setPropMany([f], 'Name', 'Animate'); }
+    let a = f.children.find((c) => c.ClassName === 'Animation' && c.Name.toLowerCase() === slot); if (!a) { a = ed.insert('Animation', f); ed.setPropMany([a], 'Name', slot); }
+    const d = JSON.parse(animJson()); d.loop = slot !== 'jump'; d.priority = 'Core';
+    ed.setPropMany([a], 'AnimationData', JSON.stringify(d)); AE.bound = a; explorerDirty = true; renderAnim();
+    addLog('ok', `Everyone in your game now uses this as their ${slot} animation (StarterCharacterScripts › Animate › ${slot}). Press Play to try it.`);
+  }
+  // --- UGC accessory from Studio ---
+  async function publishAccessory() {
+    const parts = sel().flatMap((i) => (NZE.isPart(i) ? [i] : i.descendants ? i.descendants().filter(NZE.isPart) : []));
+    let dummy = null; for (const m of W().S.Workspace.children) if (isRig(m)) { dummy = m; break; }
+    if (!dummy) return toast('Insert a Dummy first (AVATAR › R15 Dummy), build your hat or accessory on it, then select your parts.', 'err');
+    const mine = parts.filter((p) => !(p.isDescendantOf(dummy) && NZE.RIGS[dummy.find('UpperTorso') ? 'R15' : 'R6'].parts[p.Name]));
+    if (!mine.length) return toast('Select the parts of your accessory (not the dummy itself).', 'err');
+    if (mine.length > 40) return toast('Accessories can have up to 40 parts.', 'err');
+    const pick = (attach) => NZE.accessoryFromParts(dummy, mine, attach);
+    let acc = pick(null); if (!acc) return toast('Could not read those parts.', 'err');
+    openModal({
+      title: 'Publish accessory to the Catalog',
+      body: `<div class="stack" style="gap:12px">
+        <p class="small muted">Your ${mine.length} part${mine.length > 1 ? 's' : ''} will follow the dummy’s body part you choose. Everyone can get it for free.</p>
+        <label class="field">Name<input class="input" id="paName" maxlength="60" placeholder="Cool hat"></label>
+        <label class="field">Description<input class="input" id="paDesc" maxlength="500"></label>
+        <div class="grid" style="grid-template-columns:1fr 1fr;gap:12px">
+          <label class="field">Type<select class="input" id="paType"><option value="hat">Hat</option><option value="accessory">Accessory</option></select></label>
+          <label class="field">Attach to<select class="input" id="paAt">${NZE.ACC_ATTACH.map((a) => `<option ${a === acc.attach ? 'selected' : ''}>${a}</option>`).join('')}</select></label></div>
+        <label class="check"><input type="checkbox" id="paRights">I made this, and it follows the community rules.</label>
+        <div class="form-msg err" id="paMsg"></div></div>`,
+      foot: `<button class="btn ghost" data-close>Cancel</button><button class="btn primary" id="paGo">${ic('crown')}Publish</button>`,
+      onMount(mo, close) {
+        $('#paType', mo).value = acc.attach === 'Head' ? 'hat' : 'accessory';
+        $('#paGo', mo).onclick = async (e) => {
+          const msg = $('#paMsg', mo); const name = $('#paName', mo).value.trim();
+          if (!name) { msg.textContent = 'Give it a name.'; return; }
+          if (!$('#paRights', mo).checked) { msg.textContent = 'Please confirm you made it.'; return; }
+          acc = pick($('#paAt', mo).value); e.target.disabled = true; msg.textContent = '';
+          try {
+            const r = await api('/api/avatar/items', { method: 'POST', body: { type: $('#paType', mo).value, name, description: $('#paDesc', mo).value, data: acc } });
+            close(); addLog('ok', `Published “${r.item.name}” to the Catalog. It’s in your inventory — wear it from the Avatar page.`);
+            openModal({ title: 'Accessory published!', body: `<p class="muted">“${esc(r.item.name)}” is in the Catalog now, and it’s already yours.</p>`, foot: `<button class="btn ghost" data-close>Keep building</button><a class="btn primary" href="#/catalog/item/${r.item.id}" target="_blank">${ic('shopping-bag')}See it in the Catalog</a>` });
+          } catch (err) { msg.textContent = err.message || 'Could not publish.'; e.target.disabled = false; }
+        };
+      },
+    });
+  }
+
   // ---------------- clipboard ----------------
   let clip = null;
   const copy = () => { const list = sel().filter((i) => !i.service); if (!list.length) return; clip = list.map((i) => NZE.serialize(i)); addLog('info', `Copied ${list.length} object${list.length > 1 ? 's' : ''}.`); };
@@ -4044,12 +4348,12 @@ async function pageStudio(m, _q, tok) {
   const paste = (into) => {
     if (!clip) return; const s = one(); const target = into && s ? s : (s && s.parent ? (s.service ? s : s.parent) : W().S.Workspace);
     ed.checkpoint(); const out = [];
-    for (const n of clip) { const i = NZE.deserialize(n); if (i) { i.setParent(target); out.push(i); } }
+    for (const n of clip) { const i = NZE.deserialize(n); if (i) { i.setParent(target); NZE.resolveRefs(i, W().S.Workspace.parent); out.push(i); } }
     ed.select(out); explorerDirty = true;
   };
 
   // ---------------- ribbon ----------------
-  const RT = { home: 'HOME', model: 'MODEL', ui: 'UI', test: 'TEST', view: 'VIEW' };
+  const RT = { home: 'HOME', model: 'MODEL', avatar: 'AVATAR', ui: 'UI', test: 'TEST', view: 'VIEW' };
   let rtab = 'home';
   const tool = (id, icon, label, title) => `<button class="sx-tool" data-t="${id}" title="${esc(title || label)}">${ic(icon)}<span>${esc(label)}</span></button>`;
   const group = (label, html) => `<div class="sx-group"><div class="sx-gtools">${html}</div><div class="gl">${esc(label)}</div></div>`;
@@ -4064,9 +4368,15 @@ async function pageStudio(m, _q, tok) {
       + group('History', tool('undo', 'undo-2', 'Undo', 'Undo (Ctrl+Z)') + tool('redo', 'redo-2', 'Redo', 'Redo (Ctrl+Y)'));
     else if (rtab === 'model') h = group('Snap to grid', `<div class="sx-mini"><label>Move <input type="number" id="sxMoveStep" min="0" step="0.25" value="${ed.moveStep}"> studs</label><label>Rotate <input type="number" id="sxRotStep" min="0" step="5" value="${ed.rotStep}"> °</label></div>`)
       + group('Parts', tool('ins:Part', 'box', 'Block') + tool('ins:Ball', 'circle', 'Sphere') + tool('ins:Cylinder', 'cylinder', 'Cylinder') + tool('ins:Wedge', 'triangle-right', 'Wedge') + tool('ins:TrussPart', 'grid-3x3', 'Truss') + tool('ins:SpawnLocation', 'flag', 'Spawn'))
-      + group('Effects', tool('ins:PointLight', 'lightbulb', 'Light') + tool('ins:ParticleEmitter', 'sparkles', 'Particles') + tool('ins:Fire', 'flame', 'Fire') + tool('ins:Sound', 'volume-2', 'Sound') + tool('ins:Highlight', 'scan', 'Highlight'))
+      + group('Effects', tool('ins:PointLight', 'lightbulb', 'Light') + tool('ins:ParticleEmitter', 'sparkles', 'Particles') + tool('ins:Fire', 'flame', 'Fire') + tool('ins:Smoke', 'cloud', 'Smoke') + tool('ins:Sparkles', 'sparkle', 'Sparkles') + tool('ins:Trail', 'wind', 'Trail') + tool('ins:Beam', 'zap', 'Beam', 'Beam: set Part0 and Part1 in Properties') + tool('ins:Sound', 'volume-2', 'Sound') + tool('ins:Highlight', 'scan', 'Highlight'))
+      + group('Sky and screen', tool('ins:Sky', 'cloud-sun', 'Sky') + tool('ins:Atmosphere', 'haze', 'Fog') + tool('ins:BlurEffect', 'droplet', 'Blur') + tool('ins:ColorCorrectionEffect', 'sun-medium', 'Colors') + tool('ins:BloomEffect', 'sun', 'Bloom'))
+      + group('Gameplay', tool('ins:Tool', 'sword', 'Tool') + tool('ins:Seat', 'armchair', 'Seat') + tool('ins:VehicleSeat', 'car-front', 'Driver seat'))
       + group('Interaction', tool('ins:ProximityPrompt', 'hand', 'Prompt') + tool('ins:ClickDetector', 'mouse-pointer-2', 'Click') + tool('ins:RemoteEvent', 'radio', 'Remote'))
       + group('Scripts', tool('ins:Script', 'file-code-2', 'Script') + tool('ins:LocalScript', 'file-code', 'LocalScript') + tool('ins:ModuleScript', 'package', 'Module') + tool('insobj', 'plus-square', 'Insert Object'));
+    else if (rtab === 'avatar') h = group('Rig builder', tool('dummy:R15', 'person-standing', 'R15 Dummy', 'Insert a 15-part dummy') + tool('dummy:R6', 'person-standing', 'R6 Dummy', 'Insert a classic 6-part dummy'))
+      + group('Animation', tool('animed', 'clapperboard', 'Animation Editor', 'Select a dummy, then open the Animation Editor') + tool('ins:Animation', 'film', 'Animation'))
+      + group('Character', tool('startchar', 'user-cog', 'StarterCharacter', 'Use the selected model as everyone’s character in this game') + tool('bodytype', 'users', 'Body type', 'R15, R6 or the player’s choice'))
+      + group('UGC', tool('pubacc', 'crown', 'Publish accessory', 'Build a hat or accessory on a dummy, select your parts, then publish it to the Catalog'));
     else if (rtab === 'ui') h = group('Containers', tool('ins:ScreenGui', 'monitor', 'ScreenGui') + tool('ins:Frame', 'square', 'Frame') + tool('ins:ScrollingFrame', 'scroll', 'Scrolling') + tool('ins:BillboardGui', 'tag', 'Billboard'))
       + group('Elements', tool('ins:TextLabel', 'type', 'TextLabel') + tool('ins:TextButton', 'mouse-pointer-click', 'TextButton') + tool('ins:TextBox', 'text-cursor-input', 'TextBox') + tool('ins:ImageLabel', 'image', 'ImageLabel'))
       + group('Style', tool('ins:UICorner', 'square-round-corner', 'Corner') + tool('ins:UIStroke', 'pen-line', 'Stroke') + tool('ins:UIPadding', 'square-dashed', 'Padding') + tool('ins:UIListLayout', 'list', 'List') + tool('ins:UIGridLayout', 'layout-grid', 'Grid') + tool('ins:UIGradient', 'blend', 'Gradient'))
@@ -4099,6 +4409,11 @@ async function pageStudio(m, _q, tok) {
       return;
     }
     if (t.startsWith('v:')) { root.classList.toggle('hide-' + t.slice(2)); syncRibbon(); return; }
+    if (t.startsWith('dummy:')) { addDummy(t.slice(6)); return; }
+    if (t === 'animed') { openAnimEditor(); return; }
+    if (t === 'pubacc') { publishAccessory(); return; }
+    if (t === 'startchar') { setStarterCharacter(); return; }
+    if (t === 'bodytype') { menuAt(btn, [['Player’s choice', 'users', 'PlayerChoice'], ['Always R15', 'person-standing', 'R15'], ['Always R6', 'box', 'R6']].map(([l, i, v]) => [l + (W().S.StarterPlayer.p.AvatarType === v ? ' ✓' : ''), i, () => { ed.setPropMany([W().S.StarterPlayer], 'AvatarType', v); addLog('ok', `Body type: ${l}.`); }])); return; }
     switch (t) {
       case 'select': case 'move': case 'scale': case 'rotate': ed.tool = t; syncRibbon(); break;
       case 'copy': copy(); break; case 'paste': paste(false); break; case 'dup': ed.duplicate(); break;
@@ -4238,6 +4553,7 @@ async function pageStudio(m, _q, tok) {
     const v = vals[0]; const same = vals.every((x) => x === v || (x && v && x.__eq && v.__eq && x.__eq(x, v)));
     const ro = d.readonly ? 'disabled' : '';
     if (d.t === 'b') return `<input type="checkbox" data-k="${k}" ${same && v ? 'checked' : ''} ${ro}>`;
+    if (d.t === 'ref') return `<span class="sx-ref" title="${same && v ? esc(v.fullName()) : ''}">${same && v ? esc(v.Name) : '(none)'}</span><button class="sx-b" data-refpick="${k}" style="height:22px" ${ro}>Pick</button><button class="sx-b" data-refclr="${k}" style="height:22px" title="Clear" ${ro}>✕</button>`;
     if (d.t === 'src') return `<button class="sx-b" data-open="1" style="height:22px">${ic('file-code')}Edit script</button>`;
     if (d.t === 'n' || d.t === 'i') return `<input type="number" step="${d.step || (d.t === 'i' ? 1 : 0.1)}" ${d.min !== undefined ? `min="${d.min}"` : ''} ${d.max !== undefined ? `max="${d.max}"` : ''} data-k="${k}" value="${same ? num(v) : ''}" ${ro}>`;
     if (d.t === 's') {
@@ -4320,6 +4636,8 @@ async function pageStudio(m, _q, tok) {
   propsEl.addEventListener('input', (e) => { if (e.target.type === 'color') { const hex = e.target.parentNode.querySelector('[data-hex]'); if (hex) hex.value = e.target.value; } });
   propsEl.addEventListener('click', (e) => {
     if (e.target.closest('[data-open]')) { const s = one(); if (s) openScript(s); }
+    const rp = e.target.closest('[data-refpick]'); if (rp) { refPick = { k: rp.dataset.refpick, list: sel().slice() }; toast(`Now click the part to use for ${rp.dataset.refpick} (in the viewport or Explorer).`); }
+    const rc = e.target.closest('[data-refclr]'); if (rc) { ed.setPropMany(sel(), rc.dataset.refclr, null); propsDirty = true; }
     const da = e.target.closest('[data-delattr]'); if (da) { ed.checkpoint(); one().attrs.delete(da.dataset.delattr); renderProps(); }
   });
   propsEl.addEventListener('keydown', (e) => { e.stopPropagation(); if (e.key === 'Enter' && e.target.tagName === 'INPUT') e.target.blur(); });
@@ -4376,6 +4694,7 @@ async function pageStudio(m, _q, tok) {
   // ---------------- play test ----------------
   const memStore = new Map();
   async function startTest() {
+    closeAnimEditor();
     if (testing) return;
     const look = await myLook();
     if (testing) return;
@@ -4387,7 +4706,7 @@ async function pageStudio(m, _q, tok) {
     stage.appendChild(wrap);
     const frame = $('iframe', wrap);
     testing = { wrap, frame };
-    frame.srcdoc = studioDoc(ed.serialize(), { studioTest: true, user: { id: state.me.id, username: state.me.username, displayName: state.me.displayName, look } });
+    frame.srcdoc = studioDoc(snapData(), { studioTest: true, user: { id: state.me.id, username: state.me.username, displayName: state.me.displayName, look } });
     frame.addEventListener('load', () => { try { frame.focus(); } catch (_) { /* ignore */ } });
     $('#sxStopT', wrap).onclick = stopTest;
     ed.active = false; addLog('info', 'Play test started. Press Stop (or Shift+F5) to go back to editing. Changes made while playing are not kept.');
@@ -4421,7 +4740,7 @@ async function pageStudio(m, _q, tok) {
     const title = Q('#sxTitle').value.trim().slice(0, 100) || 'My Game';
     saving = true; setStatus('Saving…'); Q('#sxSave').disabled = true;
     try {
-      await api('/api/studio/projects/' + projectId, { method: 'PUT', body: { title, data: ed.serialize() } });
+      await api('/api/studio/projects/' + projectId, { method: 'PUT', body: { title, data: snapData() } });
       ed.dirty = false; setStatus('All changes saved'); proj.title = title;
       if (!opts.silent) addLog('ok', 'Saved.');
       return true;
@@ -4436,7 +4755,7 @@ async function pageStudio(m, _q, tok) {
   every(60000, () => { if (ed.dirty && !testing) save({ silent: true }); });
   const beforeUnload = (e) => { if (ed.dirty) { e.preventDefault(); e.returnValue = ''; } };
   window.addEventListener('beforeunload', beforeUnload);
-  onCleanup(() => { window.removeEventListener('beforeunload', beforeUnload); if (ed.dirty) { flushEditors(); api('/api/studio/projects/' + projectId, { method: 'PUT', body: { title: Q('#sxTitle').value.trim() || proj.title, data: ed.serialize() } }).then(() => toast('Your Studio changes were saved.', 'ok')).catch(() => toast('Your last Studio changes could not be saved.', 'err')); } });
+  onCleanup(() => { window.removeEventListener('beforeunload', beforeUnload); if (ed.dirty) { flushEditors(); api('/api/studio/projects/' + projectId, { method: 'PUT', body: { title: Q('#sxTitle').value.trim() || proj.title, data: snapData() } }).then(() => toast('Your Studio changes were saved.', 'ok')).catch(() => toast('Your last Studio changes could not be saved.', 'err')); } });
 
   Q('#sxPublish').onclick = async () => {
     if (!await save({ silent: true })) return;
@@ -4570,6 +4889,9 @@ const AV_CSS = `
 .av-badge{position:absolute;top:10px;left:10px;font:800 10px var(--font);letter-spacing:.06em;padding:3px 7px;border-radius:6px;background:linear-gradient(135deg,#ffcf3f,#ff8a00);color:#2b1600}
 .av-check{position:absolute;top:10px;right:10px;width:22px;height:22px;border-radius:50%;background:var(--ok);display:grid;place-items:center;color:#06281a}
 .av-check svg{width:14px;height:14px}
+.av-rig{position:absolute;top:12px;left:12px;z-index:2;display:flex;background:rgba(10,12,24,.72);border-radius:14px;padding:4px;gap:4px;backdrop-filter:blur(6px)}
+.av-rig button{border:0;border-radius:10px;padding:8px 14px;background:transparent;color:#fff;font:800 14px inherit;cursor:pointer;display:flex;flex-direction:column;align-items:flex-start;line-height:1.1}
+.av-rig button small{font-weight:600;font-size:10px;opacity:.75}.av-rig button.on{background:var(--accent,#8b5cf6)}
 .av-parts{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:14px}
 .av-parts button{border:2px solid var(--line);border-radius:12px;padding:8px;background:var(--night-2);color:var(--text);cursor:pointer;display:flex;align-items:center;gap:8px;font-weight:700}
 .av-parts button.on{border-color:var(--accent-hi)}.av-parts i.sw{width:20px;height:20px;border-radius:6px;border:1px solid rgba(255,255,255,.25);flex:none}
@@ -4615,11 +4937,12 @@ async function mediaDataUrl(u) {
   return new Promise((res) => { const fr = new FileReader(); fr.onload = () => res(fr.result); fr.readAsDataURL(b); });
 }
 const PLAIN_LOOK = { colors: { head: '#d6d6de', torso: '#b9b9c6', leftArm: '#d6d6de', rightArm: '#d6d6de', leftLeg: '#9d9dab', rightLeg: '#9d9dab' }, face: 'smile', shirt: null, tshirt: null, pants: null, accessories: [] };
+const accOf = (it) => (it.data && Array.isArray(it.data.parts) ? { attach: it.data.attach, parts: it.data.parts } : { preset: it.data.preset, colors: it.data.colors || [] });
 const lookWithItem = (base, it) => {
   const l = JSON.parse(JSON.stringify(base || PLAIN_LOOK));
   if (['shirt', 'tshirt', 'pants'].includes(it.type)) l[it.type] = it.imageUrl;
   else if (it.type === 'face') l.face = it.data.face;
-  else l.accessories = [{ preset: it.data.preset, colors: it.data.colors || [] }];
+  else l.accessories = [accOf(it)];
   return l;
 };
 // One hidden 3D view renders catalog thumbnails, one at a time.
@@ -4666,7 +4989,8 @@ async function pageAvatar(_m, q, tok) {
   view(`<div class="page-head"><div><h1>Avatar</h1><p>Make your character look the way you want. It’s how other players see you in Nemzz Studio games.</p></div>
       <div class="row wrap" style="gap:8px"><a class="btn" href="#/catalog">${ic('shopping-bag')}Catalog</a><a class="btn" href="#/catalog/create">${ic('paintbrush')}Make clothes</a><button class="btn primary" id="avSave">${ic('save')}Save avatar</button></div></div>
     <div class="av-layout">
-      <div class="stack" style="gap:12px"><div class="av-stage" id="avStage"></div>
+      <div class="stack" style="gap:12px"><div style="position:relative"><div class="av-stage" id="avStage"></div>
+        <div class="av-rig" id="avRig" role="group" aria-label="Body type"><button data-body="R15">R15<small>15 parts</small></button><button data-body="R6">R6<small>classic</small></button></div></div>
         <div class="row wrap" style="gap:8px"><button class="btn sm" id="avPfp">${ic('circle-user-round')}Use as profile picture</button><button class="btn sm ghost" id="avReset">${ic('rotate-ccw')}Reset colors</button></div>
         <p class="tiny muted">Drag to turn your character. Scroll to zoom.</p></div>
       <div class="panel"><div class="av-tabs" id="avTabs"></div><div id="avBody"></div></div>
@@ -4675,7 +4999,8 @@ async function pageAvatar(_m, q, tok) {
     const l = JSON.parse(JSON.stringify(NZE.LOOK_DEFAULT)); l.colors = Object.assign({}, av.colors);
     const f = av.face && byId.get(av.face); l.face = f ? f.data.face : 'smile';
     for (const k of ['shirt', 'tshirt', 'pants']) { const i = av[k] && byId.get(av[k]); l[k] = i ? i.imageUrl : null; }
-    l.accessories = av.accessories.map((id) => byId.get(id)).filter(Boolean).map((i) => ({ preset: i.data.preset, colors: i.data.colors }));
+    l.accessories = av.accessories.map((id) => byId.get(id)).filter(Boolean).map(accOf);
+    l.body = av.body === 'R6' ? 'R6' : 'R15';
     return l;
   };
   const viewer = NZE.createAvatarView($('#avStage'), look(), { loadImage: loadMediaImage });
@@ -4688,7 +5013,11 @@ async function pageAvatar(_m, q, tok) {
     $('#avTabs').innerHTML = TABS.map(([k, i, l]) => `<button class="${k === tab ? 'on' : ''}" data-tab="${k}">${ic(i)} ${esc(l)}</button>`).join('');
     let h = '';
     if (tab === 'body') {
-      h = `<div class="av-parts">${PARTS.map(([k, l]) => `<button class="${k === part ? 'on' : ''}" data-part="${k}"><i class="sw" style="background:${esc(av.colors[k])}"></i>${esc(l)}</button>`).join('')}</div>
+      h = `<div class="small muted" style="margin-bottom:8px">Body type</div>
+        <div class="av-parts" style="margin-bottom:16px">${[['R15', 'R15 (15 parts, smooth)'], ['R6', 'R6 (classic blocky)']].map(([k, l]) => `<button class="${(av.body || 'R15') === k ? 'on' : ''}" data-body="${k}">${esc(l)}</button>`).join('')}</div>
+        <div class="small muted" style="margin-bottom:8px">Try an emote</div>
+        <div class="row wrap" style="gap:6px;margin-bottom:16px">${NZE.EMOTES.map((n) => `<button class="btn sm" data-emote="${n}">${esc(n[0].toUpperCase() + n.slice(1))}</button>`).join('')}</div>
+        <div class="av-parts">${PARTS.map(([k, l]) => `<button class="${k === part ? 'on' : ''}" data-part="${k}"><i class="sw" style="background:${esc(av.colors[k])}"></i>${esc(l)}</button>`).join('')}</div>
         <div class="small muted" style="margin-bottom:8px">Skin tone (head, arms)</div><div class="av-sw" style="margin-bottom:16px">${SKIN.map((c) => `<button style="background:${c}" data-skin="${c}" title="${c}"></button>`).join('')}</div>
         <div class="small muted" style="margin-bottom:8px">Color for: <b>${esc(PARTS.find((p) => p[0] === part)[1])}</b></div>
         <div class="av-sw">${Object.entries(NZE.BRICK).map(([n, c]) => `<button style="background:${c}" data-col="${c}" title="${esc(n)}"></button>`).join('')}</div>
@@ -4705,10 +5034,15 @@ async function pageAvatar(_m, q, tok) {
     }
     $('#avBody').innerHTML = h; icons(); fillThumbs($('#avBody'));
   }
+  const syncRig = () => $$('#avRig [data-body]').forEach((b) => b.classList.toggle('on', (av.body || 'R15') === b.dataset.body));
+  $('#avRig').onclick = (e) => { const b = e.target.closest('[data-body]'); if (!b) return; av.body = b.dataset.body; changed(); syncRig(); if (tab === 'body') render(); };
+  syncRig();
   $('#avTabs').onclick = (e) => { const b = e.target.closest('[data-tab]'); if (b) { tab = b.dataset.tab; render(); } };
   $('#avBody').onclick = (e) => {
     const t = e.target.closest('button'); if (!t) return;
     if (t.dataset.part) { part = t.dataset.part; render(); return; }
+    if (t.dataset.body) { av.body = t.dataset.body; changed(); syncRig(); render(); return; }
+    if (t.dataset.emote) { if (viewer) viewer.playEmote(t.dataset.emote); return; }
     if (t.dataset.skin) { for (const k of ['head', 'leftArm', 'rightArm']) av.colors[k] = t.dataset.skin; changed(); render(); return; }
     if (t.dataset.col) { av.colors[part] = t.dataset.col; changed(); render(); return; }
     if (t.dataset.none) { av[tab] = null; changed(); render(); return; }
@@ -6269,6 +6603,11 @@ const ENUM_DEF = {
   ZIndexBehavior: ['Sibling', 'Global'],
   ScaleType: ['Stretch', 'Fit', 'Crop'],
   AutomaticSize: ['None', 'X', 'Y', 'XY'],
+  AnimationPriority: ['Core', 'Idle', 'Movement', 'Action', 'Action2', 'Action3', 'Action4'],
+  HumanoidRigType: ['R6', 'R15'],
+  AvatarType: ['PlayerChoice', 'R15', 'R6'],
+  ParticleShape: ['Circle', 'Spark', 'Star', 'Smoke', 'Square', 'Ring', 'Heart', 'Bubble'],
+  SkyPreset: ['Default', 'Sunset', 'Night', 'Space', 'Alien', 'Candy', 'Storm', 'Ocean'],
 };
 class EnumItem {
   constructor(type, name, value) { this.type = type; this.name = name; this.value = value; }
@@ -6449,9 +6788,15 @@ const CLS = {
   Humanoid: {
     base: 'Instance', icon: 'person-standing', insert: 'Characters',
     props: { Health: P('n', 100, { cat: 'Game' }), MaxHealth: P('n', 100, { cat: 'Game' }), WalkSpeed: P('n', 16, { cat: 'Game' }), JumpPower: P('n', 50, { cat: 'Game' }), DisplayName: P('s', '', { cat: 'Data' }),
-      AutoRotate: P('b', true, { cat: 'Control' }), Jump: P('b', false, { cat: 'Control', runtime: true }), Sit: P('b', false, { cat: 'Control', runtime: true }), MoveDirection: P('v3', [0, 0, 0], { runtime: true, readonly: true }), PlatformStand: P('b', false, { cat: 'Control' }) },
-    events: ['Died', 'HealthChanged', 'Jumping', 'Running', 'StateChanged', 'MoveToFinished'],
+      AutoRotate: P('b', true, { cat: 'Control' }), Jump: P('b', false, { cat: 'Control', runtime: true }), Sit: P('b', false, { cat: 'Control', runtime: true }), MoveDirection: P('v3', [0, 0, 0], { runtime: true, readonly: true }), PlatformStand: P('b', false, { cat: 'Control' }), RigType: P('e:HumanoidRigType', 'R15', { cat: 'Data', readonly: true, runtime: true }) },
+    events: ['Died', 'HealthChanged', 'Jumping', 'Running', 'StateChanged', 'MoveToFinished', 'Seated', 'AnimationPlayed', 'Touched'],
   },
+  Animator: { base: 'Instance', icon: 'clapperboard', insert: 'Animation', props: {}, events: ['AnimationPlayed'] },
+  Animation: { base: 'Instance', icon: 'film', insert: 'Animation', props: { AnimationId: P('s', '', { cat: 'Data', options: ['', 'nemzz://emote/wave', 'nemzz://emote/point', 'nemzz://emote/cheer', 'nemzz://emote/dance', 'nemzz://emote/dance2', 'nemzz://emote/dance3', 'nemzz://emote/laugh', 'nemzz://anim/idle', 'nemzz://anim/walk', 'nemzz://anim/run', 'nemzz://anim/jump', 'nemzz://anim/fall', 'nemzz://anim/climb', 'nemzz://anim/sit', 'nemzz://anim/toolslash'], hint: 'Built-in id, or leave empty and use the Animation Editor' }), AnimationData: P('src', '', { hidden: true }) } },
+  Tool: { base: 'Instance', icon: 'sword', insert: 'Tools', props: { ToolTip: P('s', '', { cat: 'Data' }), RequiresHandle: P('b', true, { cat: 'Behavior' }), Enabled: P('b', true, { cat: 'Behavior' }), ManualActivationOnly: P('b', false, { cat: 'Behavior' }), CanBeDropped: P('b', false, { cat: 'Behavior', hidden: true }), GripPos: P('v3', [0, 0, 0], { cat: 'Grip' }), GripOrientation: P('v3', [0, 0, 0], { cat: 'Grip' }) }, events: ['Activated', 'Deactivated', 'Equipped', 'Unequipped'] },
+  Seat: { base: 'BasePart', icon: 'armchair', insert: 'Parts', defaults: { Size: [2, 1, 2], Anchored: true, Color: '#7c5c46' }, props: { Disabled: P('b', false, { cat: 'Behavior' }) } },
+  VehicleSeat: { base: 'BasePart', icon: 'car-front', insert: 'Parts', defaults: { Size: [2, 1, 2], Anchored: true, Color: '#1b2a35' }, props: { Disabled: P('b', false, { cat: 'Behavior' }), MaxSpeed: P('n', 40, { cat: 'Control' }), Torque: P('n', 10, { cat: 'Control' }), TurnSpeed: P('n', 1.2, { cat: 'Control' }), HeadsUpDisplay: P('b', true, { cat: 'Control' }), Throttle: P('i', 0, { runtime: true }), Steer: P('i', 0, { runtime: true }) } },
+  ObjectValue: { base: 'ValueBase', icon: 'link', insert: 'Values', props: { Value: P('ref', null, { cat: 'Data' }) } },
   // ---- GUI
   LayerCollector: { base: 'Instance', abstract: true, props: { Enabled: P('b', true, { cat: 'Behavior' }), ResetOnSpawn: P('b', true, { cat: 'Behavior' }), DisplayOrder: P('i', 0, { cat: 'Behavior' }), IgnoreGuiInset: P('b', false, { cat: 'Behavior' }) } },
   ScreenGui: { base: 'LayerCollector', icon: 'monitor', insert: 'GUI', props: {} },
@@ -6493,7 +6838,16 @@ const CLS = {
   ProximityPrompt: { base: 'Instance', icon: 'hand', insert: 'Interaction', props: { ActionText: P('s', 'Interact', { cat: 'Text' }), ObjectText: P('s', '', { cat: 'Text' }), KeyboardKeyCode: P('e:KeyCode', 'E', { cat: 'Input' }), HoldDuration: P('n', 0, { cat: 'Behavior' }), MaxActivationDistance: P('n', 10, { cat: 'Behavior' }), Enabled: P('b', true, { cat: 'Behavior' }), RequiresLineOfSight: P('b', false, { cat: 'Behavior', hidden: true }) }, events: ['Triggered', 'TriggerEnded', 'PromptShown', 'PromptHidden'] },
   Sound: { base: 'Instance', icon: 'volume-2', insert: 'Effects', props: { SoundId: P('s', 'nemzz://coin', { cat: 'Data', options: ['nemzz://coin', 'nemzz://jump', 'nemzz://hit', 'nemzz://explosion', 'nemzz://click', 'nemzz://win', 'nemzz://lose', 'nemzz://pop', 'nemzz://laser', 'nemzz://powerup', 'nemzz://music'] }), Volume: P('n', 0.5, { cat: 'Data', min: 0, max: 10, step: 0.1 }), PlaybackSpeed: P('n', 1, { cat: 'Data' }), Looped: P('b', false, { cat: 'Data' }), Playing: P('b', false, { cat: 'Data', runtime: true }), PlayOnRemove: P('b', false, { cat: 'Data' }) }, events: ['Ended', 'Played'] },
   PointLight: { base: 'Instance', icon: 'lightbulb', insert: 'Effects', props: { Color: P('c3', '#ffffff', { cat: 'Appearance' }), Brightness: P('n', 1, { cat: 'Appearance' }), Range: P('n', 12, { cat: 'Appearance' }), Enabled: P('b', true, { cat: 'Appearance' }) } },
-  ParticleEmitter: { base: 'Instance', icon: 'sparkles', insert: 'Effects', props: { Color: P('c3', '#ffffff', { cat: 'Appearance' }), Size: P('n', 1, { cat: 'Appearance' }), Transparency: P('n', 0, { cat: 'Appearance', min: 0, max: 1, step: 0.05 }), LightEmission: P('n', 0.5, { cat: 'Appearance', min: 0, max: 1, step: 0.1 }), Rate: P('n', 20, { cat: 'Emission' }), Lifetime: P('n', 2, { cat: 'Emission' }), Speed: P('n', 5, { cat: 'Emission' }), SpreadAngle: P('n', 30, { cat: 'Emission' }), Acceleration: P('v3', [0, 0, 0], { cat: 'Motion' }), Enabled: P('b', true, { cat: 'Emission' }) } },
+  ParticleEmitter: { base: 'Instance', icon: 'sparkles', insert: 'Effects', props: { Texture: P('e:ParticleShape', 'Circle', { cat: 'Appearance' }), Color: P('c3', '#ffffff', { cat: 'Appearance' }), ColorEnd: P('c3', '#ffffff', { cat: 'Appearance' }), Size: P('n', 1, { cat: 'Appearance' }), SizeEnd: P('n', -1, { cat: 'Appearance', hint: '-1 = same as Size' }), Transparency: P('n', 0, { cat: 'Appearance', min: 0, max: 1, step: 0.05 }), TransparencyEnd: P('n', 1, { cat: 'Appearance', min: 0, max: 1, step: 0.05 }), LightEmission: P('n', 0.5, { cat: 'Appearance', min: 0, max: 1, step: 0.1 }), Rotation: P('n', 0, { cat: 'Appearance' }), RotSpeed: P('n', 0, { cat: 'Motion' }), Rate: P('n', 20, { cat: 'Emission' }), Lifetime: P('n', 2, { cat: 'Emission' }), Speed: P('n', 5, { cat: 'Emission' }), SpreadAngle: P('n', 30, { cat: 'Emission' }), EmissionDirection: P('e:NormalId', 'Top', { cat: 'Emission' }), Acceleration: P('v3', [0, 0, 0], { cat: 'Motion' }), Drag: P('n', 0, { cat: 'Motion' }), Enabled: P('b', true, { cat: 'Emission' }) } },
+  Trail: { base: 'Instance', icon: 'wind', insert: 'Effects', props: { Color: P('c3', '#ffffff', { cat: 'Appearance' }), ColorEnd: P('c3', '#ffffff', { cat: 'Appearance' }), Width: P('n', 1, { cat: 'Appearance' }), Transparency: P('n', 0, { cat: 'Appearance', min: 0, max: 1, step: 0.05 }), LightEmission: P('n', 0.5, { cat: 'Appearance', min: 0, max: 1, step: 0.1 }), Lifetime: P('n', 0.6, { cat: 'Emission' }), Enabled: P('b', true, { cat: 'Emission' }) } },
+  Beam: { base: 'Instance', icon: 'zap', insert: 'Effects', props: { Part0: P('ref', null, { cat: 'Parts' }), Part1: P('ref', null, { cat: 'Parts' }), Color: P('c3', '#33a1ff', { cat: 'Appearance' }), ColorEnd: P('c3', '#ffffff', { cat: 'Appearance' }), Width0: P('n', 1, { cat: 'Appearance' }), Width1: P('n', 1, { cat: 'Appearance' }), Transparency: P('n', 0, { cat: 'Appearance', min: 0, max: 1, step: 0.05 }), LightEmission: P('n', 1, { cat: 'Appearance', min: 0, max: 1, step: 0.1 }), CurveSize: P('n', 0, { cat: 'Shape' }), Wobble: P('n', 0, { cat: 'Shape' }), Enabled: P('b', true, { cat: 'Appearance' }) } },
+  Smoke: { base: 'Instance', icon: 'cloud', insert: 'Effects', props: { Color: P('c3', '#9a9a9a', { cat: 'Data' }), Opacity: P('n', 0.5, { cat: 'Data', min: 0, max: 1, step: 0.05 }), RiseVelocity: P('n', 4, { cat: 'Data' }), Size: P('n', 3, { cat: 'Data' }), Enabled: P('b', true, { cat: 'Data' }) } },
+  Sparkles: { base: 'Instance', icon: 'sparkle', insert: 'Effects', props: { SparkleColor: P('c3', '#90c8ff', { cat: 'Data' }), Enabled: P('b', true, { cat: 'Data' }) } },
+  BlurEffect: { base: 'Instance', icon: 'droplets', insert: 'Screen effects', props: { Size: P('n', 12, { cat: 'Data', min: 0, max: 56 }), Enabled: P('b', true, { cat: 'Data' }) } },
+  ColorCorrectionEffect: { base: 'Instance', icon: 'sun-medium', insert: 'Screen effects', props: { Brightness: P('n', 0, { cat: 'Data', min: -1, max: 1, step: 0.05 }), Contrast: P('n', 0, { cat: 'Data', min: -1, max: 1, step: 0.05 }), Saturation: P('n', 0, { cat: 'Data', min: -1, max: 1, step: 0.05 }), TintColor: P('c3', '#ffffff', { cat: 'Data' }), Enabled: P('b', true, { cat: 'Data' }) } },
+  BloomEffect: { base: 'Instance', icon: 'sun', insert: 'Screen effects', props: { Intensity: P('n', 1, { cat: 'Data', min: 0, max: 3, step: 0.1 }), Enabled: P('b', true, { cat: 'Data' }) } },
+  Sky: { base: 'Instance', icon: 'cloud-sun', insert: 'Screen effects', props: { SkyPreset: P('e:SkyPreset', 'Default', { cat: 'Appearance' }), StarCount: P('n', 3000, { cat: 'Appearance' }), CelestialBodiesShown: P('b', true, { cat: 'Appearance' }) } },
+  Atmosphere: { base: 'Instance', icon: 'haze', insert: 'Screen effects', props: { Density: P('n', 0.3, { cat: 'Data', min: 0, max: 1, step: 0.05 }), Color: P('c3', '#c7c7c7', { cat: 'Data' }), Haze: P('n', 0, { cat: 'Data', min: 0, max: 10, step: 0.5 }) } },
   Fire: { base: 'Instance', icon: 'flame', insert: 'Effects', props: { Color: P('c3', '#ec8b46', { cat: 'Data' }), SecondaryColor: P('c3', '#8b502d', { cat: 'Data' }), Size: P('n', 5, { cat: 'Data' }), Heat: P('n', 9, { cat: 'Data' }), Enabled: P('b', true, { cat: 'Data' }) } },
   Highlight: { base: 'Instance', icon: 'scan', insert: 'Effects', props: { OutlineColor: P('c3', '#ffffff', { cat: 'Appearance' }), FillColor: P('c3', '#ff0000', { cat: 'Appearance' }), FillTransparency: P('n', 0.5, { cat: 'Appearance', min: 0, max: 1, step: 0.05 }), Enabled: P('b', true, { cat: 'Appearance' }) } },
   Explosion: { base: 'Instance', icon: 'bomb', insert: 'Effects', props: { Position: P('v3', [0, 0, 0], { cat: 'Data' }), BlastRadius: P('n', 4, { cat: 'Data' }), BlastPressure: P('n', 500000, { cat: 'Data' }), DestroyJointRadiusPercent: P('n', 1, { cat: 'Data' }) }, events: ['Hit'] },
@@ -6509,7 +6863,8 @@ const CLS = {
   ServerScriptService: { base: 'Instance', service: true, icon: 'server', props: {} },
   ServerStorage: { base: 'Instance', service: true, icon: 'archive', props: {} },
   StarterGui: { base: 'Instance', service: true, icon: 'layout-panel-top', props: { ShowDevelopmentGui: P('b', true, { cat: 'Data' }) } },
-  StarterPlayer: { base: 'Instance', service: true, icon: 'user-cog', props: { CharacterWalkSpeed: P('n', 16, { cat: 'Character' }), CharacterJumpPower: P('n', 50, { cat: 'Character' }), CameraMaxZoomDistance: P('n', 128, { cat: 'Camera' }), CameraMinZoomDistance: P('n', 0.5, { cat: 'Camera' }) } },
+  StarterPack: { base: 'Instance', service: true, icon: 'backpack', props: {} },
+  StarterPlayer: { base: 'Instance', service: true, icon: 'user-cog', props: { AvatarType: P('e:AvatarType', 'PlayerChoice', { cat: 'Character' }), CharacterWalkSpeed: P('n', 16, { cat: 'Character' }), CharacterJumpPower: P('n', 50, { cat: 'Character' }), CameraMaxZoomDistance: P('n', 128, { cat: 'Camera' }), CameraMinZoomDistance: P('n', 0.5, { cat: 'Camera' }) } },
   StarterPlayerScripts: { base: 'Instance', service: true, icon: 'file-cog', props: {} },
   StarterCharacterScripts: { base: 'Instance', service: true, icon: 'file-cog', props: {} },
   SoundService: { base: 'Instance', service: true, icon: 'audio-lines', props: {} },
@@ -6549,6 +6904,7 @@ function decodeVal(t, v) {
       case 'n': return Number.isFinite(+v) ? +v : 0;
       case 'i': return Number.isFinite(+v) ? Math.trunc(+v) : 0;
       case 'b': return !!v;
+      case 'ref': return null;
       case 's': case 'src': return typeof v === 'string' ? v : String(v ?? '');
       default: if (t.startsWith('e:')) { const e = ENUMS.get(t.slice(2)); return e && e.items.has(v) ? v : [...e.items.keys()][0]; } return v;
     }
@@ -6561,6 +6917,7 @@ function encodeVal(t, v) {
     case 'c3': return v.hex();
     case 'ud2': return [r4(v.xs), r4(v.xo), r4(v.ys), r4(v.yo)];
     case 'ud': return [r4(v.s), r4(v.o)];
+    case 'ref': return v && !v.destroyed ? v.fullName() : null;
     default: return v;
   }
 }
@@ -6571,6 +6928,7 @@ function coerce(t, v, prop) {
     case 'n': { const n = tonum(v); if (n === undefined) throw bad(); return n; }
     case 'i': { const n = tonum(v); if (n === undefined) throw bad(); return Math.trunc(n); }
     case 'b': return $.T(v);
+    case 'ref': if (v === undefined || v === null) return null; if (v instanceof Inst) return v; throw lerr(`Unable to assign property ${prop}. Instance expected, got ${typeofR(v)}`);
     case 's': case 'src': if (typeof v === 'string') return v; if (typeof v === 'number') return fmtNum(v); throw bad();
     case 'v3': if (v instanceof V3) return v; throw bad();
     case 'v2': if (v instanceof V2) return v; throw bad();
@@ -6651,6 +7009,7 @@ class Inst {
     if (pd) {
       if (WORLD && WORLD.readProp) { const r = WORLD.readProp(this, k); if (r !== undefined) return r; }
       const v = this.p[k];
+      if (pd.t === 'ref') return v && !v.destroyed ? v : undefined;
       return pd.t.startsWith('e:') ? enumItem(pd.t.slice(2), v) : v;
     }
     const virt = WORLD && WORLD.virtualGet(this, k);
@@ -6752,14 +7111,14 @@ function deserialize(node, depth = 0) {
   if (!node || typeof node !== 'object' || depth > 60 || !CLS[node.c] || CLS[node.c].abstract) return null;
   const inst = new Inst(node.c); if (typeof node.n === 'string') inst.Name = node.n.slice(0, 100);
   const props = propsOf(node.c);
-  if (node.p && typeof node.p === 'object') for (const [k, v] of Object.entries(node.p)) if (props[k] && !props[k].runtime) inst.p[k] = decodeVal(props[k].t, v);
+  if (node.p && typeof node.p === 'object') for (const [k, v] of Object.entries(node.p)) if (props[k] && !props[k].runtime) { if (props[k].t === 'ref') { if (typeof v === 'string') (inst._refs = inst._refs || {})[k] = v.slice(0, 500); } else inst.p[k] = decodeVal(props[k].t, v); }
   if (node.a && typeof node.a === 'object') for (const [k, v] of Object.entries(node.a)) if (['string', 'number', 'boolean'].includes(typeof v)) inst.attrs.set(String(k).slice(0, 100), v);
   if (Array.isArray(node.t)) node.t.slice(0, 50).forEach((t) => inst.tags.add(String(t).slice(0, 60)));
   if (node.l) inst.locked = true;
   if (Array.isArray(node.k)) for (const k of node.k) { const c = deserialize(k, depth + 1); if (c) { c.parent = inst; inst.children.push(c); } }
   return inst;
 }
-const SERVICE_ORDER = ['Workspace', 'Players', 'Lighting', 'ReplicatedStorage', 'ServerScriptService', 'ServerStorage', 'StarterGui', 'StarterPlayer', 'SoundService'];
+const SERVICE_ORDER = ['Workspace', 'Players', 'Lighting', 'ReplicatedStorage', 'ServerScriptService', 'ServerStorage', 'StarterGui', 'StarterPack', 'StarterPlayer', 'SoundService'];
 function makeDataModel(data) {
   const game = new Inst('Folder'); game.ClassName = 'DataModel'; game.Name = 'Game'; game.service = true;
   const byName = {};
@@ -6776,6 +7135,7 @@ function makeDataModel(data) {
       if (Array.isArray(node.k)) for (const k of node.k) { const c = deserialize(k, 1); if (c) { c.parent = s; s.children.push(c); } }
     }
   }
+  resolveRefs(game, game);
   return { game, services: byName };
 }
 function serializeDataModel(services) {
@@ -6788,6 +7148,15 @@ function serializeDataModel(services) {
   }
   return { format: 'nemzz-studio', version: 1, services: out };
 }
+// connect object references (Beam.Part0, ObjectValue.Value…) after a tree is loaded
+function resolveRefs(root, game) {
+  const find = (path) => {
+    const segs = path.split('.'); const ri = segs.lastIndexOf(root.Name); // prefer a match inside the inserted tree (copies keep their own links)
+    if (ri >= 0) { let c = root; for (const seg of segs.slice(ri + 1)) { c = c && c.find(seg); if (!c) break; } if (c) return c; }
+    let cur = game; for (const seg of path.split('.')) { if (seg === 'Game') continue; cur = cur && cur.find(seg); if (!cur) return null; } return cur; };
+  const visit = (i) => { if (i._refs) { for (const [k, path] of Object.entries(i._refs)) i.p[k] = find(path); delete i._refs; } for (const c of i.children) visit(c); };
+  visit(root);
+}
 function countNodes(node) { let n = 1; if (node && Array.isArray(node.k)) for (const k of node.k) n += countNodes(k); return n; }
 
 // ===================================================================
@@ -6796,7 +7165,8 @@ function countNodes(node) { let n = 1; if (node && Array.isArray(node.k)) for (c
 const NIL = { nil: true }; // marks a virtual property whose value is nil
 const partRot = (p) => { if (!p._m || p._mo !== p.p.Orientation) { p._m = M3.fromOrientation(p.p.Orientation); p._mo = p.p.Orientation; } return p._m; };
 const partCF = (p) => new CF(p.p.Position, partRot(p).slice());
-const isPart = (i) => i.ClassName === 'Part' || i.ClassName === 'SpawnLocation' || i.ClassName === 'TrussPart';
+const PART_CLASSES = new Set(['Part', 'SpawnLocation', 'TrussPart', 'Seat', 'VehicleSeat']);
+const isPart = (i) => PART_CLASSES.has(i.ClassName);
 function partAABB(p) { // world-space AABB of a (rotated) part
   const m = partRot(p), s = p.p.Size, c = p.p.Position;
   const ex = Math.abs(m[0]) * s.x / 2 + Math.abs(m[1]) * s.y / 2 + Math.abs(m[2]) * s.z / 2;
@@ -6885,7 +7255,7 @@ class World {
     this.listeners = new Set();
     WORLD = this;
     const dm = makeDataModel(opts.data); this.game = dm.game; this.S = dm.services;
-    this.parts = new Set(); this.lights = new Set(); this.emitters = new Set(); this.prompts = new Set(); this.clicks = new Set(); this.billboards = new Set(); this.highlights = new Set(); this.fires = new Set();
+    this.parts = new Set(); this.lights = new Set(); this.emitters = new Set(); this.prompts = new Set(); this.clicks = new Set(); this.billboards = new Set(); this.highlights = new Set(); this.fires = new Set(); this.smokes = new Set(); this.sparkles = new Set(); this.trails = new Set(); this.beams = new Set();
     this.guiDirty = true; this.tweens = []; this.time = 0; this.players = []; this.particles = []; this.effects = [];
     this.indexTree(this.S.Workspace);
     if (this.mode === 'play') this.initRuntime(opts);
@@ -6907,6 +7277,10 @@ class World {
     else if (cls === 'ClickDetector') add ? this.clicks.add(i) : this.clicks.delete(i);
     else if (cls === 'BillboardGui') add ? this.billboards.add(i) : this.billboards.delete(i);
     else if (cls === 'Highlight') add ? this.highlights.add(i) : this.highlights.delete(i);
+    else if (cls === 'Smoke') add ? this.smokes.add(i) : this.smokes.delete(i);
+    else if (cls === 'Sparkles') add ? this.sparkles.add(i) : this.sparkles.delete(i);
+    else if (cls === 'Trail') { if (add) this.trails.add(i); else { this.trails.delete(i); i._pts = []; } }
+    else if (cls === 'Beam') add ? this.beams.add(i) : this.beams.delete(i);
   }
   changed(inst, prop) {
     if (prop === 'Orientation' || prop === 'Position' || prop === 'Size' || prop === 'Shape') inst._dirty = true;
@@ -6918,6 +7292,7 @@ class World {
     if (wasIn !== isIn) { const visit = (i) => { this.track(i, isIn); for (const c of i.children) visit(c); }; visit(inst); }
     this.guiDirty = true;
     if (this.mode === 'play' && np && !inst.destroyed) this.maybeRunScripts(inst);
+    if (this.mode === 'play' && inst.ClassName === 'Tool' && this.localCtl) { if (np && np === this.localCtl.char) this.toolAdded(inst, this.localCtl); else if (old && old === this.localCtl.char) this.toolRemoved(inst, this.localCtl); }
     if (this.mode === 'play' && !np) this.stopScripts(inst);
     if (this.listeners.size) this.emit('tree', inst);
   }
@@ -7306,7 +7681,7 @@ Object.assign(World.prototype, {
   },
   canRun(s) {
     if (!s.p.Enabled || s._ran) return false;
-    if (s.ClassName === 'Script') return s.isDescendantOf(this.S.Workspace) || s.isDescendantOf(this.S.ServerScriptService);
+    if (s.ClassName === 'Script') return s.isDescendantOf(this.S.Workspace) || s.isDescendantOf(this.S.ServerScriptService) || (!!this.localPlayer && s.isDescendantOf(this.localPlayer));
     if (s.ClassName === 'LocalScript') {
       const lp = this.localPlayer;
       return !!lp && (s.isDescendantOf(lp) || (lp._char && s.isDescendantOf(lp._char)));
@@ -7392,7 +7767,8 @@ Object.assign(World.prototype, {
     lp._char = m;
     const ctl = { char: m, root: m.find('HumanoidRootPart'), hum: m.find('Humanoid'), vel: new V3(0, 0, 0), yaw: this.spawnYaw || 0, grounded: false, anim: 0, dead: false, floor: null, floorPos: null, local: true };
     this.ctls.set(m, ctl); this.localCtl = ctl;
-    applyLook(this, ctl, lp._look, this.loadImage);
+    this.dressCharacter(ctl, lp);
+    this.setupBackpack();
     const hum = ctl.hum;
     hum.signal('prop:Health').native(() => {
       hum.fire('HealthChanged', hum.p.Health);
@@ -7416,6 +7792,7 @@ Object.assign(World.prototype, {
     return undefined;
   },
   writeProp(i, k, v) {
+    if (i.ClassName === 'Humanoid' && k === 'Health') { const ctl = this.ctls && this.ctls.get(i.parent); if (ctl && ctl.remote) { this.hurtRemote(ctl, v); return true; } }
     if (i.charPart && i.Name === 'HumanoidRootPart' && (k === 'Position')) {
       const ctl = this.ctls.get(i.parent); if (ctl) { i.setRaw('Position', v); ctl.vel = new V3(0, 0, 0); this.posCharacter(ctl); return true; }
     }
@@ -7481,8 +7858,14 @@ Object.assign(World.prototype, {
       }
       const pos = Array.isArray(d.p) ? new V3(+d.p[0] || 0, +d.p[1] || 0, +d.p[2] || 0) : plr.net.pos;
       plr.net = { pos, prev: plr.net.cur || pos, cur: plr.net.cur || pos, yaw: +d.y || 0, moving: !!d.m, air: !!d.j, t: 0, dead: !!d.d };
-      if (d.av && typeof d.av === 'object') { const nl = sanitizeLook(d.av); const key = JSON.stringify(nl); if (key !== plr._lookKey) { plr._look = nl; plr._lookKey = key; const c0 = plr._char && this.ctls.get(plr._char); if (c0) applyLook(this, c0, nl, this.loadImage); } }
-      if (!plr._char && !d.d) { const m = this.buildCharacter(plr, pos, true); plr._char = m; const rc = { char: m, root: m.find('HumanoidRootPart'), hum: m.find('Humanoid'), remote: plr, yaw: 0, anim: 0, vel: V3.ZERO }; this.ctls.set(m, rc); applyLook(this, rc, plr._look, this.loadImage); m.setParent(this.S.Workspace); plr.fire('CharacterAdded', m); }
+      if (d.av && typeof d.av === 'object') { const nl = sanitizeLook(d.av); const key = JSON.stringify(nl); if (key !== plr._lookKey) { plr._look = nl; plr._lookKey = key; const c0 = plr._char && this.ctls.get(plr._char); if (c0) this.dressCharacter(c0, plr); } }
+      if (!plr._char && !d.d) { const m = this.buildCharacter(plr, pos, true); plr._char = m; const rc = { char: m, root: m.find('HumanoidRootPart'), hum: m.find('Humanoid'), remote: plr, yaw: 0, anim: 0, vel: V3.ZERO }; this.ctls.set(m, rc); this.dressCharacter(rc, plr); m.setParent(this.S.Workspace); plr.fire('CharacterAdded', m); }
+      const rctl = plr._char && this.ctls.get(plr._char);
+      if (rctl && !d.d) {
+        rctl.sitting = !!d.s; rctl.climbing = !!d.c; this.applyActionTag(rctl, typeof d.a === 'string' ? d.a.slice(0, 200) : '');
+        if (typeof d.h === 'number' && Number.isFinite(d.h) && rctl.hum.p.Health !== d.h) rctl.hum.setRaw('Health', d.h);
+        this.remoteTool(rctl, typeof d.tl === 'string' ? d.tl.slice(0, 60) : '');
+      }
       if (plr._char && d.d) { const ctl = this.ctls.get(plr._char); if (ctl && !ctl.dead) { ctl.dead = true; ctl.hum.p.Health = 0; ctl.hum.fire('Died'); plr._char.destroy(); plr._char = null; } }
       if (d.ls && typeof d.ls === 'object') {
         let ls = plr.find('leaderstats'); if (!ls) { ls = new Inst('Folder'); ls.Name = 'leaderstats'; ls.setParent(plr); }
@@ -7492,11 +7875,27 @@ Object.assign(World.prototype, {
           vi.setRaw('Value', cls === 'StringValue' ? String(v).slice(0, 60) : (cls === 'IntValue' ? Math.trunc(v) : v));
         }
       }
+    } else if (msg.event === 'hurt') {
+      const c = this.localCtl; const a = msg.data && +msg.data.a;
+      if (c && !c.dead && Number.isFinite(a) && a > 0) c.hum.__newindex('Health', Math.max(0, c.hum.p.Health - Math.min(a, 1e6)));
+    } else if (msg.event === 'veh') { this.netVehicle(msg.data || {});
     } else if (msg.event === 're') {
       const d = msg.data || {}; const ev = this.byPath(String(d.p || '')); if (!ev || ev.ClassName !== 'RemoteEvent') return;
       const args = Array.isArray(d.a) ? d.a.map((x) => decodeNet(x, this)) : [];
       if (d.m === 's') ev.fire('OnServerEvent', plr || this.localPlayer, ...args); else ev.fire('OnClientEvent', ...args);
     }
+  },
+  remoteTool(ctl, name) {
+    if ((ctl.toolName || '') === name) return; ctl.toolName = name;
+    if (ctl.tool) { for (const p of partsIn(ctl.tool.inst)) this.track(p, false); ctl.tool.inst.destroy(); ctl.tool = null; }
+    if (!name) return;
+    const src = this.S.StarterPack.children.find((t) => t.ClassName === 'Tool' && t.Name === name); if (!src) return;
+    const t = src.clone(); if (!t) return;
+    for (const s of t.descendants()) if (s.ClassName.endsWith('Script')) s.destroy();
+    const handle = t.find('Handle'); if (!handle || !isPart(handle)) return;
+    const inv = partCF(handle).inv(); const others = [];
+    for (const p of partsIn(t)) { p.isTool = true; p.charPart = true; p.p.Anchored = true; p.p.CanCollide = false; p.p.CanTouch = false; if (p !== handle) others.push({ part: p, off: inv.mulCF(partCF(p)) }); }
+    t.setParent(ctl.char); ctl.tool = { inst: t, handle, others };
   },
   syncRoom(room) {
     this.room = room;
@@ -7511,7 +7910,7 @@ Object.assign(World.prototype, {
       const ls = {}; const f = lp.find('leaderstats');
       if (f) for (const v of f.children.slice(0, 8)) if (v.ClassName.endsWith('Value') && ['number', 'string', 'boolean'].includes(typeof v.p.Value)) ls[v.Name] = typeof v.p.Value === 'boolean' ? String(v.p.Value) : v.p.Value;
       this.avT = (this.avT || 0) + 1; const av = this.avT % 25 === 1 && lp._look && !String(JSON.stringify(lp._look)).includes('data:') ? lp._look : undefined;
-      if (c) { const p = c.root.p.Position; this.netSend('st', { p: [r4(p.x), r4(p.y), r4(p.z)], y: r4(c.yaw), m: c.moving ? 1 : 0, j: c.grounded ? 0 : 1, d: c.dead ? 1 : 0, n: lp.p.DisplayName, ls, av }); }
+      if (c) { const p = c.root.p.Position; this.netSend('st', { p: [r4(p.x), r4(p.y), r4(p.z)], y: r4(c.yaw), m: c.moving ? 1 : 0, j: c.grounded ? 0 : 1, d: c.dead ? 1 : 0, n: lp.p.DisplayName, ls, av, s: c.seat ? 1 : 0, c: c.climbing ? 1 : 0, a: this.actionTag(c), h: r4(c.hum.p.Health), tl: c.tool ? c.tool.inst.Name : '' }); }
     }
     for (const p of this.players) {
       if (!p.remote || !p._char) continue;
@@ -7548,7 +7947,7 @@ function jsonToLua(v) {
 // ===================================================================
 // PHYSICS: character controller (sphere capsule vs parts), loose parts, touches, effects
 // ===================================================================
-const CHAR_SPHERES = [{ y: -2, r: 1, limb: 'Left Leg' }, { y: -0.2, r: 1, limb: 'Torso' }, { y: 1.0, r: 1, limb: 'Head' }];
+const CHAR_SPHERES = [{ y: -2, r: 1, limb: 'LeftLeg' }, { y: -0.2, r: 1, limb: 'Torso' }, { y: 1.0, r: 1, limb: 'Head' }];
 function aabbOf(p) { if (!p._ab || p._abO !== p.p.Orientation || p._abP !== p.p.Position || p._abS !== p.p.Size) { p._ab = partAABB(p); p._abO = p.p.Orientation; p._abP = p.p.Position; p._abS = p.p.Size; } return p._ab; }
 // push a sphere out of a part. returns push vector (V3) or null
 function spherePush(c, r, p) {
@@ -7583,7 +7982,7 @@ Object.assign(World.prototype, {
     const g = this.S.Workspace.p.Gravity;
     const statics = this.colliders(null).filter((p) => !p.charPart);
     // remember positions of anchored parts to carry players on moving platforms
-    for (const ctl of this.ctls.values()) if (!ctl.remote && !ctl.dead) this.stepCharacter(ctl, dt, g, statics);
+    for (const ctl of this.ctls.values()) if (!ctl.remote && !ctl.dead && !ctl.npc) this.stepCharacter(ctl, dt, g, statics);
     // loose (unanchored) parts
     for (const p of this.parts) {
       if (p.p.Anchored || (p.charPart && !p.ragdoll)) continue;
@@ -7624,6 +8023,19 @@ Object.assign(World.prototype, {
   stepCharacter(ctl, dt, g, statics) {
     const hum = ctl.hum, root = ctl.root;
     if (!root || root.destroyed || root.parent !== ctl.char) return;
+    if (ctl.seatCooldown > 0) ctl.seatCooldown -= dt;
+    if (ctl.seat) {
+      const seat = ctl.seat;
+      if (seat.destroyed || !this.inWorkspace(seat) || ctl.wantJump || hum.p.Jump || !hum.p.Sit) { ctl.wantJump = false; hum.p.Jump = false; if (!seat.destroyed) this.unsit(ctl); else { ctl.seat = null; ctl.seatCF = null; hum.p.Sit = false; } }
+      else {
+        if (seat.ClassName === 'VehicleSeat' && ctl.local) this.driveVehicle(ctl, seat, ctl.rawF || 0, ctl.rawR || 0, dt);
+        const scf = partCF(seat); ctl.seatCF = scf.mulCF(new CF(new V3(0, seat.p.Size.y / 2 + 1.05, 0)));
+        root.p.Position = ctl.seatCF.p; root._dirty = true; ctl.vel = V3.ZERO; ctl.grounded = true; ctl.moving = false; ctl.climbing = false;
+        ctl.yaw = Math.atan2(-ctl.seatCF.m[2], ctl.seatCF.m[8]) + Math.PI;
+        this.posCharacter(ctl, dt); if (ctl.tool) this.toolTouches(ctl);
+        return;
+      }
+    }
     // carry with moving floor
     if (ctl.floor && !ctl.floor.destroyed && ctl.floorPos) {
       const fp = ctl.floor.p.Position; const d = fp.sub(ctl.floorPos);
@@ -7679,45 +8091,25 @@ Object.assign(World.prototype, {
       }
     }
     let climb = false;
-    for (const [p, limb] of touched) { const lp = ctl.char.find(limb) || root; this.touchPair(p, lp); if (p.ClassName === 'TrussPart') climb = true; }
+    for (const [p, limb] of touched) {
+      const lp = findAttach(ctl.char, limb) || root; this.touchPair(p, lp);
+      if (p.ClassName === 'TrussPart') climb = true;
+      if ((p.ClassName === 'Seat' || p.ClassName === 'VehicleSeat') && !ctl.seat) this.sit(ctl, p);
+    }
+    ctl.climbing = climb && ctl.moving;
     if (climb && ctl.moving) { v = new V3(v.x * 0.5, Math.max(v.y, speed * 0.75), v.z * 0.5); grounded = false; }
+    if (ctl.tool) this.toolTouches(ctl);
     ctl.grounded = grounded; ctl.floor = floor; ctl.floorPos = floor ? floor.p.Position : null; ctl.vel = v;
     root.p.Position = pos; root._dirty = true;
     if (ctl.moving && hum.p.AutoRotate) { const ty = Math.atan2(-move.x, -move.z); let d = ty - ctl.yaw; while (d > Math.PI) d -= 2 * Math.PI; while (d < -Math.PI) d += 2 * Math.PI; ctl.yaw += d * Math.min(1, dt * 14); }
     if (pos.y < this.S.Workspace.p.FallenPartsDestroyHeight && !ctl.dead) hum.__newindex('Health', 0);
     this.posCharacter(ctl, dt);
   },
-  // place limbs around the root with a simple walk animation (R6 style)
-  posCharacter(ctl, dt = 0) {
-    const root = ctl.root; if (!root || ctl.dead) return;
-    const rot = M3.ry(ctl.yaw); root.p.Orientation = M3.toOrientation(rot); root._dirty = true; root._m = rot; root._mo = root.p.Orientation;
-    ctl.anim += dt * (ctl.moving ? 9 : 0); if (!ctl.moving) ctl.anim *= 0.8;
-    const sw = Math.sin(ctl.anim) * (ctl.moving ? 0.9 : 0);
-    const air = !ctl.grounded;
-    const base = new CF(root.p.Position, rot);
-    const set = (name, off, rx, pivotY) => {
-      const p = ctl.char.find(name); if (!p || p.ragdoll) return;
-      // rotate around a shoulder/hip pivot
-      const piv = new CF(new V3(off.x, off.y + pivotY, off.z), M3.rx(rx));
-      const cf = base.mulCF(piv).mulCF(new CF(new V3(0, -pivotY, 0)));
-      p.p.Position = cf.p; const o = M3.toOrientation(cf.m); p.p.Orientation = o; p._m = cf.m; p._mo = o; p._dirty = true;
-    };
-    set('Torso', new V3(0, 0, 0), 0, 0);
-    set('Head', new V3(0, 1.5, 0), 0, 0);
-    set('Left Arm', new V3(-1.5, 0, 0), air ? Math.PI * 0.9 : sw, 0.5);
-    set('Right Arm', new V3(1.5, 0, 0), air ? Math.PI * 0.9 : -sw, 0.5);
-    set('Left Leg', new V3(-0.5, -2, 0), air ? 0.35 : -sw, 1);
-    set('Right Leg', new V3(0.5, -2, 0), air ? -0.35 : sw, 1);
-    for (const a of ctl.acc || []) {
-      const host = ctl.char.find(a.attach); if (!host || a.part.ragdoll) continue;
-      const cf = new CF(host.p.Position, partRot(host)).mulCF(new CF(a.off, a.rot));
-      a.part.p.Position = cf.p; const o = M3.toOrientation(cf.m); a.part.p.Orientation = o; a.part._m = cf.m; a.part._mo = o; a.part._dirty = true;
-    }
-  },
+  posCharacter(ctl, dt = 0) { poseCharacter(this, ctl, dt); },
   // ---------- explosions & particles ----------
   explode(ex) {
     const pos = ex.p.Position, r = Math.max(0.1, ex.p.BlastRadius);
-    this.effects.push({ kind: 'boom', pos, r, t: 0 });
+    this.effects.push({ kind: 'boom', pos, r, t: 0 }); this.burst(pos, 'spark', 40); this.burst(pos, 'smoke', 14); this.shake = { i: Math.min(3, r / 4), t: 0.5, d: 0.5 };
     if (this.audio) this.audio.sfx('nemzz://explosion', 0.6);
     const hit = new Set();
     for (const p of [...this.parts]) {
@@ -7732,19 +8124,29 @@ Object.assign(World.prototype, {
     const host = em.parent; if (!host || !isPart(host)) return;
     for (let i = 0; i < n; i++) this.spawnParticle(em, host);
   },
+  addParticle(pt) { if (this.particles.length > 2500) this.particles.shift(); this.particles.push(pt); },
   spawnParticle(em, host) {
-    const s = host.p.Size; const m = partRot(host);
+    const s = host.p.Size; const m = partRot(host); const P = em.p;
     const local = new V3((Math.random() - 0.5) * s.x, (Math.random() - 0.5) * s.y, (Math.random() - 0.5) * s.z);
     const pos = host.p.Position.add(M3.apply(m, local));
-    const spread = em.p.SpreadAngle * Math.PI / 180; const a = (Math.random() - 0.5) * 2 * spread, b = Math.random() * Math.PI * 2;
-    const dir = M3.apply(m, new V3(Math.sin(a) * Math.cos(b), Math.cos(a), Math.sin(a) * Math.sin(b)));
-    if (this.particles.length > 1500) this.particles.shift();
-    this.particles.push({ pos, vel: dir.scale(em.p.Speed), acc: em.p.Acceleration, life: em.p.Lifetime, age: 0, size: em.p.Size, color: em.p.Color, alpha: 1 - em.p.Transparency, glow: em.p.LightEmission });
+    const spread = P.SpreadAngle * Math.PI / 180; const a = (Math.random() - 0.5) * 2 * spread, b = Math.random() * Math.PI * 2;
+    let d = new V3(Math.sin(a) * Math.cos(b), Math.cos(a), Math.sin(a) * Math.sin(b)); // around +Y
+    const face = { Top: M3.I(), Bottom: M3.rx(Math.PI), Front: M3.rx(-Math.PI / 2), Back: M3.rx(Math.PI / 2), Right: M3.rz(-Math.PI / 2), Left: M3.rz(Math.PI / 2) }[P.EmissionDirection] || M3.I();
+    d = M3.apply(m, M3.apply(face, d));
+    this.addParticle({ pos, vel: d.scale(P.Speed), acc: P.Acceleration, drag: P.Drag, life: Math.max(0.05, P.Lifetime), age: 0, s0: P.Size, s1: P.SizeEnd < 0 ? P.Size : P.SizeEnd,
+      c0: P.Color, c1: P.ColorEnd, a0: 1 - P.Transparency, a1: 1 - P.TransparencyEnd, glow: P.LightEmission, shape: ENUM_DEF.ParticleShape.indexOf(P.Texture), rot: P.Rotation * Math.PI / 180 + (P.RotSpeed ? Math.random() * 6.28 : 0), rs: P.RotSpeed * Math.PI / 180 });
+  },
+  burst(pos, kind, n, color) { // explosions and hit effects
+    for (let i = 0; i < n; i++) {
+      const d = new V3(Math.random() * 2 - 1, Math.random() * 2 - 0.4, Math.random() * 2 - 1).unit();
+      if (kind === 'spark') this.addParticle({ pos, vel: d.scale(25 + Math.random() * 30), acc: new V3(0, -40, 0), drag: 2, life: 0.4 + Math.random() * 0.4, age: 0, s0: 0.8, s1: 0.1, c0: color || C3.hex('#ffe08a'), c1: C3.hex('#ff5a1f'), a0: 1, a1: 0, glow: 1, shape: 1, rot: Math.random() * 6.28, rs: 0 });
+      else this.addParticle({ pos: pos.add(d.scale(Math.random() * 2)), vel: d.scale(4 + Math.random() * 6).add(new V3(0, 3, 0)), acc: V3.ZERO, drag: 1.5, life: 1.2 + Math.random() * 0.8, age: 0, s0: 2.5, s1: 6, c0: color || C3.hex('#ff9a3c'), c1: C3.hex('#3a3a3a'), a0: 0.9, a1: 0, glow: 0.3, shape: 3, rot: Math.random() * 6.28, rs: (Math.random() - 0.5) * 2 });
+    }
   },
   stepParticles(dt) {
     for (const em of this.emitters) {
       if (!em.p.Enabled || !em.parent || !isPart(em.parent)) continue;
-      em._acc = (em._acc || 0) + dt * Math.min(em.p.Rate, 200);
+      em._acc = (em._acc || 0) + dt * Math.min(em.p.Rate, 300);
       while (em._acc >= 1) { em._acc -= 1; this.spawnParticle(em, em.parent); }
     }
     for (const f of this.fires) {
@@ -7753,11 +8155,34 @@ Object.assign(World.prototype, {
       while (f._acc >= 1) {
         f._acc -= 1; const host = f.parent;
         const pos = host.p.Position.add(new V3((Math.random() - 0.5) * host.p.Size.x * 0.6, host.p.Size.y / 2, (Math.random() - 0.5) * host.p.Size.z * 0.6));
-        this.particles.push({ pos, vel: new V3((Math.random() - 0.5) * 2, f.p.Heat * (0.6 + Math.random() * 0.5), (Math.random() - 0.5) * 2), acc: V3.ZERO, life: 0.7 + Math.random() * 0.4, age: 0, size: f.p.Size * 0.35, color: Math.random() < 0.6 ? f.p.Color : f.p.SecondaryColor, alpha: 0.9, glow: 1, shrink: true });
+        this.addParticle({ pos, vel: new V3((Math.random() - 0.5) * 2, f.p.Heat * (0.6 + Math.random() * 0.5), (Math.random() - 0.5) * 2), acc: V3.ZERO, drag: 0, life: 0.7 + Math.random() * 0.4, age: 0, s0: f.p.Size * 0.4, s1: 0.05, c0: f.p.Color, c1: f.p.SecondaryColor, a0: 0.95, a1: 0.1, glow: 1, shape: 0, rot: 0, rs: 0 });
       }
     }
-    this.particles = this.particles.filter((pt) => { pt.age += dt; if (pt.age >= pt.life) return false; pt.vel = pt.vel.add(pt.acc.scale(dt)); pt.pos = pt.pos.add(pt.vel.scale(dt)); return true; });
+    for (const sm of this.smokes) {
+      if (!sm.p.Enabled || !sm.parent || !isPart(sm.parent)) continue;
+      sm._acc = (sm._acc || 0) + dt * 10;
+      while (sm._acc >= 1) { sm._acc -= 1; const h = sm.parent; this.addParticle({ pos: h.p.Position.add(new V3((Math.random() - 0.5) * h.p.Size.x * 0.5, h.p.Size.y / 2, (Math.random() - 0.5) * h.p.Size.z * 0.5)), vel: new V3((Math.random() - 0.5), sm.p.RiseVelocity, (Math.random() - 0.5)), acc: V3.ZERO, drag: 0.3, life: 3, age: 0, s0: sm.p.Size * 0.5, s1: sm.p.Size * 1.6, c0: sm.p.Color, c1: sm.p.Color, a0: sm.p.Opacity, a1: 0, glow: 0, shape: 3, rot: Math.random() * 6.28, rs: (Math.random() - 0.5) }); }
+    }
+    for (const sp of this.sparkles) {
+      if (!sp.p.Enabled || !sp.parent || !isPart(sp.parent)) continue;
+      sp._acc = (sp._acc || 0) + dt * 18;
+      while (sp._acc >= 1) { sp._acc -= 1; const h = sp.parent; const d = new V3(Math.random() * 2 - 1, Math.random() * 2 - 1, Math.random() * 2 - 1).unit(); this.addParticle({ pos: h.p.Position.add(d.scale(Math.max(h.p.Size.x, h.p.Size.y, h.p.Size.z) * 0.5)), vel: d.scale(2), acc: V3.ZERO, drag: 0, life: 1, age: 0, s0: 0.9, s1: 0.1, c0: sp.p.SparkleColor, c1: C3.hex('#ffffff'), a0: 1, a1: 0, glow: 1, shape: 2, rot: Math.random() * 6.28, rs: 3 }); }
+    }
+    this.particles = this.particles.filter((pt) => {
+      pt.age += dt; if (pt.age >= pt.life) return false;
+      if (pt.drag) pt.vel = pt.vel.scale(Math.exp(-pt.drag * dt));
+      pt.vel = pt.vel.add(pt.acc.scale(dt)); pt.pos = pt.pos.add(pt.vel.scale(dt)); pt.rot += pt.rs * dt; return true;
+    });
+    // trails: remember where the part has been
+    for (const tr of this.trails) {
+      const h = tr.parent; if (!h || !isPart(h)) continue;
+      const pts = tr._pts || (tr._pts = []);
+      for (const q of pts) q.age += dt;
+      while (pts.length && pts[0].age > tr.p.Lifetime) pts.shift();
+      if (tr.p.Enabled) { const last = pts[pts.length - 1]; const pos = h.p.Position; if (!last || last.pos.sub(pos).len() > 0.15) pts.push({ pos, age: 0 }); if (pts.length > 200) pts.shift(); }
+    }
     this.effects = this.effects.filter((e) => { e.t += dt; return e.t < 0.6; });
+    if (this.shake) { this.shake.t -= dt; if (this.shake.t <= 0) this.shake = null; }
   },
 });
 
@@ -7768,17 +8193,35 @@ Object.assign(World.prototype, {
 //   Shirt / Pants: 640 x 256  =  [ front 256x256 | back 256x256 | sides 128x256 ]
 //   T-shirt: any square image, shown on the front of the torso.
 const CLOTH_W = 640, CLOTH_H = 256;
-const LOOK_DEFAULT = { colors: { head: '#f5cd30', torso: '#0d69ac', leftArm: '#f5cd30', rightArm: '#f5cd30', leftLeg: '#4b974b', rightLeg: '#4b974b' }, face: 'smile', shirt: null, tshirt: null, pants: null, accessories: [] };
+const LOOK_DEFAULT = { body: 'R15', colors: { head: '#f5cd30', torso: '#0d69ac', leftArm: '#f5cd30', rightArm: '#f5cd30', leftLeg: '#4b974b', rightLeg: '#4b974b' }, face: 'smile', shirt: null, tshirt: null, pants: null, accessories: [] };
 const FACE_KEYS = ['smile', 'grin', 'cool', 'wink', 'happy', 'angry', 'surprised', 'sleepy', 'cat', 'silly', 'robot', 'blush'];
 const PART_KEY = { Head: 'head', Torso: 'torso', 'Left Arm': 'leftArm', 'Right Arm': 'rightArm', 'Left Leg': 'leftLeg', 'Right Leg': 'rightLeg' };
 
+const ACC_ATTACH = ['Head', 'Torso', 'Back', 'Waist', 'LeftHand', 'RightHand'];
+const SHAPES = ['Block', 'Ball', 'Cylinder', 'Wedge'];
+// accessory = a preset ({preset, colors}) or a custom build from Nemzz Studio ({attach, parts:[[shape,size,offset,orientation,color,material,transparency]...]})
+function cleanAccessory(a) {
+  if (!a || typeof a !== 'object') return null;
+  const hex = (c) => (/^#[0-9a-f]{6}$/i.test(c || '') ? c : null);
+  if (Array.isArray(a.parts)) {
+    const fin = (v, lo, hi) => { const n = +v; return Number.isFinite(n) ? Math.max(lo, Math.min(hi, n)) : 0; };
+    const parts = a.parts.slice(0, 40).filter(Array.isArray).map((p) => [SHAPES.includes(p[0]) ? p[0] : 'Block',
+      [0, 1, 2].map((i) => fin((p[1] || [])[i], 0.05, 12)), [0, 1, 2].map((i) => fin((p[2] || [])[i], -10, 10)), [0, 1, 2].map((i) => fin((p[3] || [])[i], -360, 360)),
+      hex(p[4]) || '#a3a2a5', ENUM_DEF.Material.includes(p[5]) ? p[5] : 'SmoothPlastic', fin(p[6], 0, 1)]);
+    if (!parts.length) return null;
+    return { attach: ACC_ATTACH.includes(a.attach) ? a.attach : 'Head', parts };
+  }
+  if (!ACC_PRESETS[a.preset]) return null;
+  return { preset: a.preset, colors: (Array.isArray(a.colors) ? a.colors : []).map(hex).filter(Boolean).slice(0, 2) };
+}
 function sanitizeLook(l) { // looks can come from the network: keep only safe values
   const out = JSON.parse(JSON.stringify(LOOK_DEFAULT));
   if (!l || typeof l !== 'object') return out;
   if (l.colors && typeof l.colors === 'object') for (const k of Object.keys(out.colors)) if (/^#[0-9a-f]{6}$/i.test(l.colors[k] || '')) out.colors[k] = l.colors[k];
   if (FACE_KEYS.includes(l.face)) out.face = l.face;
   for (const k of ['shirt', 'tshirt', 'pants']) if (typeof l[k] === 'string' && /^(\/api\/media\/\d+|data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+)$/.test(l[k]) && l[k].length < 1500000) out[k] = l[k];
-  if (Array.isArray(l.accessories)) out.accessories = l.accessories.slice(0, 4).filter((a) => a && ACC_PRESETS[a.preset]).map((a) => ({ preset: a.preset, colors: (Array.isArray(a.colors) ? a.colors : []).filter((c) => /^#[0-9a-f]{6}$/i.test(c)).slice(0, 2) }));
+  if (l.body === 'R6' || l.body === 'R15') out.body = l.body;
+  if (Array.isArray(l.accessories)) out.accessories = l.accessories.slice(0, 4).map(cleanAccessory).filter(Boolean);
   return out;
 }
 
@@ -7820,9 +8263,22 @@ function atlasLayout() {
 }
 const ATLAS_RECTS = atlasLayout();
 function rectsFor(partName) {
-  const r = []; for (let f = 0; f < 6; f++) { const a = ATLAS_RECTS[partName + f]; r.push(a ? [a[0] / ATLAS, a[1] / ATLAS, a[2] / ATLAS, a[3] / ATLAS] : [0, 0, 0, 0]); }
+  const r = [];
+  const slice = R15_TEX[partName];
+  if (slice) {
+    const [src, v0, v1, top] = slice;
+    for (let f = 0; f < 6; f++) {
+      const a = ATLAS_RECTS[src + f];
+      if (!a || f === 5 || (f === 4 && !top)) { r.push([0, 0, 0, 0]); continue; }
+      if (f === 4) { r.push([a[0] / ATLAS, a[1] / ATLAS, a[2] / ATLAS, a[3] / ATLAS]); continue; }
+      r.push([a[0] / ATLAS, (a[1] + a[3] * v0) / ATLAS, a[2] / ATLAS, (a[3] * (v1 - v0)) / ATLAS]);
+    }
+    return r;
+  }
+  for (let f = 0; f < 6; f++) { const a = ATLAS_RECTS[partName + f]; r.push(a ? [a[0] / ATLAS, a[1] / ATLAS, a[2] / ATLAS, a[3] / ATLAS] : [0, 0, 0, 0]); }
   return r;
 }
+const colorKeyOf = (name) => PART_KEY[name] || ((RIGS.R15.parts[name] || [])[6]) || null;
 function paintAtlas(canvas, look, imgs) {
   const g = canvas.getContext('2d'); g.clearRect(0, 0, ATLAS, ATLAS);
   const R = (k) => ATLAS_RECTS[k];
@@ -7864,23 +8320,23 @@ const ACC_PRESETS = {
 // Apply a look to a character model. ctl.acc gets the accessory parts so posCharacter can move them.
 function applyLook(world, ctl, lookIn, loadImage) {
   const look = sanitizeLook(lookIn); const m = ctl.char; ctl.look = look;
-  for (const [name, key] of Object.entries(PART_KEY)) { const p = m.find(name); if (p) { p.p.Color = C3.hex(look.colors[key]); p._dirty = true; } }
+  for (const p of m.children) { const key = isPart(p) && colorKeyOf(p.Name); if (key) { p.p.Color = C3.hex(look.colors[key]); p._dirty = true; } }
   // remove old accessories
   for (const a of ctl.acc || []) { if (world.track) world.track(a.part, false); a.part.destroy(); }
   ctl.acc = [];
   look.accessories.forEach((a, ai) => {
-    const def = ACC_PRESETS[a.preset]; if (!def) return;
-    def.forEach(([shape, size, off, rot, ci, mat, attach], pi) => {
+    const pieces = a.parts ? a.parts.map((q) => [q[0], q[1], q[2], q[3], q[4], q[5], a.attach, q[6]]) : (ACC_PRESETS[a.preset] || []).map(([shape, size, off, rot, ci, mat, attach]) => [shape, size, off, rot, a.colors[ci] || a.colors[0] || '#a3a2a5', mat, attach, 0]);
+    pieces.forEach(([shape, size, off, rot, color, mat, attach, tr], pi) => {
       const p = new Inst('Part'); p.Name = 'Accessory' + ai + '_' + pi; p.p.Shape = shape; p.p.Size = new V3(...size);
-      p.p.Color = C3.hex(a.colors[ci] || a.colors[0] || '#a3a2a5'); p.p.Material = mat || 'SmoothPlastic'; p.p.Anchored = true; p.p.CanCollide = false; p.p.CanTouch = false; p.p.Massless = true;
-      p.charPart = true; p.parent = m; m.children.push(p); if (world.parts && world.inWorkspace(m)) world.track(p, true);
+      p.p.Color = C3.hex(color); p.p.Material = mat || 'SmoothPlastic'; p.p.Transparency = tr || 0; p.p.Anchored = true; p.p.CanCollide = false; p.p.CanTouch = false; p.p.Massless = true;
+      p.charPart = true; p.isAcc = true; p.parent = m; m.children.push(p); if (world.parts && world.inWorkspace(m)) world.track(p, true);
       ctl.acc.push({ part: p, attach: attach || 'Head', off: new V3(...off), rot: M3.fromOrientation(new V3(...rot)) });
     });
   });
   // clothing + face texture
   const canvas = ctl.atlas || (ctl.atlas = (typeof OffscreenCanvas !== 'undefined' ? new OffscreenCanvas(ATLAS, ATLAS) : Object.assign(document.createElement('canvas'), { width: ATLAS, height: ATLAS })));
   const tex = { canvas, v: (ctl.texV = (ctl.texV || 0) + 1) };
-  for (const name of Object.keys(PART_KEY)) { const p = m.find(name); if (p) { p._tex = tex; p._texRects = rectsFor(name); } }
+  for (const p of m.children) if (isPart(p) && (PART_KEY[p.Name] || R15_TEX[p.Name])) { p._tex = tex; p._texRects = rectsFor(p.Name); }
   const imgs = {}; paintAtlas(canvas, look, imgs);
   const want = ['shirt', 'tshirt', 'pants'].filter((k) => look[k]);
   if (want.length && loadImage) {
@@ -7899,13 +8355,13 @@ function createAvatarView(host, look, opts = {}) {
   const renderer = createRenderer(canvas); if (!renderer) { wrap.innerHTML = '<div style="padding:20px;color:#aaa">3D preview needs WebGL 2.</div>'; return null; }
   const world = new World({ mode: 'edit', data: { services: { Workspace: { k: [{ c: 'Part', n: 'Stand', p: { Shape: 'Cylinder', Size: [1, 9, 9], Position: [0, -0.5, 0], Orientation: [0, 0, 90], Anchored: true, Color: opts.standColor || '#2a2150', Material: 'SmoothPlastic' } }] } } }, out: () => {} });
   world.S.Lighting.p.ClockTime = 14; world.S.Lighting.p.FogEnd = 100000;
-  const m = new Inst('Model'); m.Name = 'Avatar';
-  const mk = (name, size) => { const p = new Inst('Part'); p.Name = name; p.p.Size = new V3(...size); p.p.Material = 'SmoothPlastic'; p.p.Anchored = true; p.charPart = true; p.parent = m; m.children.push(p); return p; };
-  const root = mk('HumanoidRootPart', [2, 2, 1]); root.p.Transparency = 1; root.p.Position = new V3(0, 3, 0);
-  mk('Head', [2, 1, 1]); mk('Torso', [2, 2, 1]); mk('Left Arm', [1, 2, 1]); mk('Right Arm', [1, 2, 1]); mk('Left Leg', [1, 2, 1]); mk('Right Leg', [1, 2, 1]);
-  m.setParent(world.S.Workspace);
-  const ctl = { char: m, root, yaw: Math.PI, anim: 0, moving: false, grounded: true, acc: [] };
-  world.ctls = new Map([[m, ctl]]);
+  let m = null; let ctl = null; let curBody = null;
+  const build = (body) => {
+    if (m) { for (const p of partsIn(m)) world.track(p, false); m.destroy(); }
+    m = buildRigModel(body, 'Avatar', new V3(0, 3, 0), {}); m.setParent(world.S.Workspace);
+    ctl = { char: m, root: m.find('HumanoidRootPart'), hum: m.find('Humanoid'), yaw: Math.PI, grounded: true, acc: [], vel: V3.ZERO };
+    world.ctls = new Map([[m, ctl]]); curBody = body;
+  };
   let yaw = 0.35, pitch = -0.12, dist = 10.5, raf = 0, drag = null, spin = !opts.still;
   canvas.addEventListener('pointerdown', (e) => { drag = [e.clientX, e.clientY]; spin = false; canvas.setPointerCapture(e.pointerId); canvas.style.cursor = 'grabbing'; });
   canvas.addEventListener('pointermove', (e) => { if (!drag) return; yaw -= (e.clientX - drag[0]) * 0.01; pitch = Math.max(-0.9, Math.min(0.6, pitch - (e.clientY - drag[1]) * 0.006)); drag = [e.clientX, e.clientY]; });
@@ -7916,13 +8372,15 @@ function createAvatarView(host, look, opts = {}) {
     const dpr = Math.min(2, window.devicePixelRatio || 1); const w = Math.max(1, Math.round(canvas.clientWidth * dpr)), h = Math.max(1, Math.round(canvas.clientHeight * dpr));
     if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
     cam.m = M3.mul(M3.ry(yaw), M3.rx(pitch)); cam.pos = new V3(0, 3.4, 0).add(M3.apply(cam.m, new V3(0, 0, dist)));
-    world.posCharacter(ctl, 0);
+    world.posCharacter(ctl, frameDt); frameDt = 0;
     renderer.render(world, cam, { shadows: true });
   };
-  const loop = (t) => { raf = requestAnimationFrame(loop); if (spin) yaw += 0.006; if (canvas.clientWidth) draw(); };
+  let frameDt = 0, lastT = performance.now();
+  const loop = (t) => { raf = requestAnimationFrame(loop); frameDt = Math.min(0.1, (t - lastT) / 1000); lastT = t; if (spin) yaw += 0.006; if (canvas.clientWidth) draw(); };
   if (!opts.manual) raf = requestAnimationFrame(loop);
   const api = {
-    setLook(l) { return applyLook(world, ctl, l, opts.loadImage); },
+    setLook(l) { const body = l && l.body === 'R6' ? 'R6' : 'R15'; if (body !== curBody) build(body); return applyLook(world, ctl, l, opts.loadImage); },
+    playEmote(n) { if (!ctl.joints) ctl.joints = rigJoints(m), ctl.jointsFor = m; return world.playEmote(ctl, n); },
     snapshot(w = 420, h = 420) { const sy = yaw, sp = pitch, sd = dist; yaw = 0; pitch = -0.08; dist = 8.5; draw(); const c = document.createElement('canvas'); c.width = w; c.height = h; const g = c.getContext('2d'); const sw = canvas.width, sh = canvas.height; const s = Math.max(w / sw, h / sh); g.drawImage(canvas, (w - sw * s) / 2, (h - sh * s) / 2, sw * s, sh * s); yaw = sy; pitch = sp; dist = sd; return c.toDataURL('image/png'); },
     destroy() { cancelAnimationFrame(raf); wrap.remove(); },
   };
@@ -7941,6 +8399,535 @@ function templateGuide(kind) { // translucent guide lines drawn over the editor 
   if (kind === 'pants') return [{ x: 0, y: 0, w: 128, h: 256, label: 'Right leg front' }, { x: 128, y: 0, w: 128, h: 256, label: 'Left leg front' }, { x: 256, y: 0, w: 128, h: 256, label: 'Left leg back' }, { x: 384, y: 0, w: 128, h: 256, label: 'Right leg back' }, { x: 512, y: 0, w: 128, h: 256, label: 'Leg sides' }];
   return [{ x: 0, y: 0, w: 256, h: 256, label: 'Front' }, { x: 256, y: 0, w: 256, h: 256, label: 'Back' }, { x: 512, y: 0, w: 128, h: 256, label: 'Sleeves + sides' }];
 }
+
+// ===================================================================
+// RIGS (R6 / R15), CHARACTER BUILDING AND THE ANIMATION SYSTEM
+// ===================================================================
+// part: [sizeX, sizeY, sizeZ, centerX, centerY, centerZ, colorKey]   (bind pose, relative to HumanoidRootPart)
+// joint: [child, parent, pivot as a fraction of the child's size]
+const RIGS = {
+  R6: {
+    parts: {
+      HumanoidRootPart: [2, 2, 1, 0, 0, 0, null], Torso: [2, 2, 1, 0, 0, 0, 'torso'], Head: [2, 1, 1, 0, 1.5, 0, 'head'],
+      'Left Arm': [1, 2, 1, -1.5, 0, 0, 'leftArm'], 'Right Arm': [1, 2, 1, 1.5, 0, 0, 'rightArm'], 'Left Leg': [1, 2, 1, -0.5, -2, 0, 'leftLeg'], 'Right Leg': [1, 2, 1, 0.5, -2, 0, 'rightLeg'],
+    },
+    joints: [['Torso', 'HumanoidRootPart', [0, 0, 0]], ['Head', 'Torso', [0, -0.5, 0]], ['Left Arm', 'Torso', [0, 0.25, 0]], ['Right Arm', 'Torso', [0, 0.25, 0]], ['Left Leg', 'Torso', [0, 0.5, 0]], ['Right Leg', 'Torso', [0, 0.5, 0]]],
+  },
+  R15: {
+    parts: {
+      HumanoidRootPart: [2, 2, 1, 0, 0, 0, null], LowerTorso: [1.7, 0.4, 0.9, 0, -0.8, 0, 'torso'], UpperTorso: [2, 1.6, 1, 0, 0.2, 0, 'torso'], Head: [1.9, 1, 1, 0, 1.5, 0, 'head'],
+      LeftUpperArm: [0.9, 1, 0.9, -1.48, 0.5, 0, 'leftArm'], LeftLowerArm: [0.8, 0.8, 0.8, -1.48, -0.4, 0, 'leftArm'], LeftHand: [0.95, 0.25, 0.95, -1.48, -0.925, 0, 'leftArm'],
+      RightUpperArm: [0.9, 1, 0.9, 1.48, 0.5, 0, 'rightArm'], RightLowerArm: [0.8, 0.8, 0.8, 1.48, -0.4, 0, 'rightArm'], RightHand: [0.95, 0.25, 0.95, 1.48, -0.925, 0, 'rightArm'],
+      LeftUpperLeg: [0.9, 1, 0.9, -0.45, -1.5, 0, 'leftLeg'], LeftLowerLeg: [0.8, 0.8, 0.8, -0.45, -2.4, 0, 'leftLeg'], LeftFoot: [0.95, 0.2, 1.15, -0.45, -2.9, -0.08, 'leftLeg'],
+      RightUpperLeg: [0.9, 1, 0.9, 0.45, -1.5, 0, 'rightLeg'], RightLowerLeg: [0.8, 0.8, 0.8, 0.45, -2.4, 0, 'rightLeg'], RightFoot: [0.95, 0.2, 1.15, 0.45, -2.9, -0.08, 'rightLeg'],
+    },
+    joints: [['LowerTorso', 'HumanoidRootPart', [0, 0.5, 0]], ['UpperTorso', 'LowerTorso', [0, -0.5, 0]], ['Head', 'UpperTorso', [0, -0.5, 0]],
+      ['LeftUpperArm', 'UpperTorso', [0, 0.25, 0]], ['LeftLowerArm', 'LeftUpperArm', [0, 0.5, 0]], ['LeftHand', 'LeftLowerArm', [0, 0.5, 0]],
+      ['RightUpperArm', 'UpperTorso', [0, 0.25, 0]], ['RightLowerArm', 'RightUpperArm', [0, 0.5, 0]], ['RightHand', 'RightLowerArm', [0, 0.5, 0]],
+      ['LeftUpperLeg', 'LowerTorso', [0, 0.5, 0]], ['LeftLowerLeg', 'LeftUpperLeg', [0, 0.5, 0]], ['LeftFoot', 'LeftLowerLeg', [0, 0.5, 0]],
+      ['RightUpperLeg', 'LowerTorso', [0, 0.5, 0]], ['RightLowerLeg', 'RightUpperLeg', [0, 0.5, 0]], ['RightFoot', 'RightLowerLeg', [0, 0.5, 0]]],
+  },
+};
+// where clothing goes on R15 parts: [R6 region name, from, to] (vertical slice of the R6 texture)
+const R15_TEX = {
+  UpperTorso: ['Torso', 0, 0.8, true], LowerTorso: ['Torso', 0.8, 1, false],
+  LeftUpperArm: ['Left Arm', 0, 0.5, true], LeftLowerArm: ['Left Arm', 0.5, 0.9, false], LeftHand: ['Left Arm', 0.9, 1, false],
+  RightUpperArm: ['Right Arm', 0, 0.5, true], RightLowerArm: ['Right Arm', 0.5, 0.9, false], RightHand: ['Right Arm', 0.9, 1, false],
+  LeftUpperLeg: ['Left Leg', 0, 0.333, false], LeftLowerLeg: ['Left Leg', 0.333, 0.933, false], LeftFoot: ['Left Leg', 0.933, 1, false],
+  RightUpperLeg: ['Right Leg', 0, 0.333, false], RightLowerLeg: ['Right Leg', 0.333, 0.933, false], RightFoot: ['Right Leg', 0.933, 1, false],
+};
+const ATTACH_ALIASES = { LeftLeg: ['Left Leg', 'LeftFoot', 'LeftLowerLeg'], Torso: ['Torso', 'UpperTorso'], Back: ['Torso', 'UpperTorso'], Waist: ['Torso', 'LowerTorso'], RightHand: ['RightHand', 'Right Arm'], LeftHand: ['LeftHand', 'Left Arm'], Head: ['Head'] };
+const findAttach = (char, name) => { for (const n of ATTACH_ALIASES[name] || [name]) { const p = char.find(n); if (p) return p; } return null; };
+const rigOf = (char) => (char.find('UpperTorso') ? 'R15' : char.find('Torso') ? 'R6' : 'Custom');
+
+// Build a character model for a rig type. Colors come from the look; returns the Model.
+function buildRigModel(rigType, name, pos, opts = {}) {
+  const rig = RIGS[rigType] || RIGS.R15;
+  const m = new Inst('Model'); m.Name = name; m.transient = true;
+  for (const [pn, d] of Object.entries(rig.parts)) {
+    const p = new Inst('Part'); p.Name = pn; p.p.Size = new V3(d[0], d[1], d[2]); p.p.Position = pos.add(new V3(d[3], d[4], d[5]));
+    p.p.Color = C3.hex('#a3a2a5'); p.p.Material = 'SmoothPlastic'; p.p.Anchored = opts.anchored !== false; p.p.CanCollide = false; p.charPart = true;
+    if (pn === 'HumanoidRootPart') p.p.Transparency = 1;
+    p.parent = m; m.children.push(p);
+  }
+  const hum = new Inst('Humanoid'); hum.Name = 'Humanoid'; hum.parent = m; m.children.push(hum);
+  const an = new Inst('Animator'); an.Name = 'Animator'; an.parent = hum; hum.children.push(an);
+  m._primary = m.find('HumanoidRootPart');
+  return m;
+}
+
+// Joint table for a model, using its current (bind) layout relative to the HumanoidRootPart.
+function rigJoints(char) {
+  const root = char.find('HumanoidRootPart'); if (!root) return null;
+  const rootCF = new CF(root.p.Position, partRot(root).slice()); const inv = rootCF.inv();
+  const type = rigOf(char); const rig = RIGS[type];
+  const bind = new Map(); for (const p of partsIn(char)) bind.set(p, inv.mulCF(partCF(p)));
+  const joints = []; const jointed = new Set([root]);
+  if (rig) for (const [cn, pn, frac] of rig.joints) {
+    const c = char.find(cn), pp = char.find(pn); if (!c || !pp || !isPart(c) || !isPart(pp)) continue;
+    const s = c.p.Size; const c1 = new V3(frac[0] * s.x, frac[1] * s.y, frac[2] * s.z);
+    const B = bind.get(c); const P = new CF(B.point(c1), B.m.slice());
+    joints.push({ name: cn, part: c, parent: pp, C0: bind.get(pp).inv().mulCF(P), C1inv: new CF(c1, M3.I()).inv() });
+    jointed.add(c);
+  }
+  // order so parents come first
+  const ordered = []; const done = new Set([root]);
+  let guard = 0; while (ordered.length < joints.length && guard++ < 50) for (const j of joints) if (!ordered.includes(j) && done.has(j.parent)) { ordered.push(j); done.add(j.part); }
+  const rigid = []; for (const [p, B] of bind) if (!jointed.has(p) && !p.isAcc && !p.isTool) rigid.push({ part: p, B });
+  return { type, joints: ordered, rigid, root };
+}
+
+// ---------- animation data ----------
+// data = { length, loop, priority, keys: [ { t, ease, poses: { PartName: [rx, ry, rz, px, py, pz] } } ] }   (degrees, studs)
+const PRIORITY = { Core: 0, Idle: 1, Movement: 2, Action: 3, Action2: 4, Action3: 5, Action4: 6 };
+// abstract joints used by the built-in animations
+const ABS_MAP = {
+  R6: { SL: 'Left Arm', SR: 'Right Arm', HL: 'Left Leg', HR: 'Right Leg', N: 'Head', W: 'Torso' },
+  R15: { SL: 'LeftUpperArm', SR: 'RightUpperArm', EL: 'LeftLowerArm', ER: 'RightLowerArm', HL: 'LeftUpperLeg', HR: 'RightUpperLeg', KL: 'LeftLowerLeg', KR: 'RightLowerLeg', N: 'Head', W: 'UpperTorso', R: 'LowerTorso' },
+};
+const P_ = (rx = 0, ry = 0, rz = 0, px = 0, py = 0, pz = 0) => [rx, ry, rz, px, py, pz];
+const BUILTIN_ANIMS = {
+  idle: { length: 3, loop: true, priority: 'Core', keys: [[0, { SL: P_(0, 0, -3), SR: P_(0, 0, 3), N: P_(0) }], [1.5, { SL: P_(4, 0, -6), SR: P_(4, 0, 6), N: P_(-4) }], [3, { SL: P_(0, 0, -3), SR: P_(0, 0, 3), N: P_(0) }]] },
+  walk: { length: 0.9, loop: true, priority: 'Core', keys: [[0, { SL: P_(38), SR: P_(-38), EL: P_(18), ER: P_(18), HL: P_(-38), HR: P_(38), KL: P_(-10), KR: P_(-35), R: P_(0, 0, 0, 0, 0, 0) }], [0.225, { R: P_(0, 0, 0, 0, 0.15, 0), KR: P_(-15), KL: P_(-20) }], [0.45, { SL: P_(-38), SR: P_(38), EL: P_(18), ER: P_(18), HL: P_(38), HR: P_(-38), KL: P_(-35), KR: P_(-10), R: P_(0) }], [0.675, { R: P_(0, 0, 0, 0, 0.15, 0), KR: P_(-20), KL: P_(-15) }], [0.9, { SL: P_(38), SR: P_(-38), EL: P_(18), ER: P_(18), HL: P_(-38), HR: P_(38), KL: P_(-10), KR: P_(-35), R: P_(0) }]] },
+  run: { length: 0.6, loop: true, priority: 'Core', keys: [[0, { SL: P_(65), SR: P_(-65), EL: P_(45), ER: P_(45), HL: P_(-60), HR: P_(55), KL: P_(-15), KR: P_(-70), W: P_(-8) }], [0.3, { SL: P_(-65), SR: P_(65), EL: P_(45), ER: P_(45), HL: P_(55), HR: P_(-60), KL: P_(-70), KR: P_(-15), W: P_(-8) }], [0.6, { SL: P_(65), SR: P_(-65), EL: P_(45), ER: P_(45), HL: P_(-60), HR: P_(55), KL: P_(-15), KR: P_(-70), W: P_(-8) }]] },
+  jump: { length: 0.3, loop: false, priority: 'Core', keys: [[0, { SL: P_(0, 0, -20), SR: P_(0, 0, 20) }], [0.3, { SL: P_(165, 0, -10), SR: P_(165, 0, 10), HL: P_(-12), HR: P_(12), KL: P_(-20), KR: P_(-20) }]] },
+  fall: { length: 0.5, loop: false, priority: 'Core', keys: [[0, { SL: P_(150, 0, -20), SR: P_(150, 0, 20), HL: P_(-10), HR: P_(10) }], [0.5, { SL: P_(120, 0, -45), SR: P_(120, 0, 45), HL: P_(-20), HR: P_(20), KL: P_(-25), KR: P_(-10) }]] },
+  climb: { length: 0.8, loop: true, priority: 'Core', keys: [[0, { SL: P_(160), SR: P_(110), HL: P_(40), HR: P_(0), KL: P_(-60), KR: P_(0) }], [0.4, { SL: P_(110), SR: P_(160), HL: P_(0), HR: P_(40), KL: P_(0), KR: P_(-60) }], [0.8, { SL: P_(160), SR: P_(110), HL: P_(40), HR: P_(0), KL: P_(-60), KR: P_(0) }]] },
+  sit: { length: 1, loop: true, priority: 'Movement', keys: [[0, { HL: P_(90), HR: P_(90), KL: P_(-90), KR: P_(-90), SL: P_(15), SR: P_(15) }]] },
+  toolnone: { length: 1, loop: true, priority: 'Idle', keys: [[0, { SR: P_(90), ER: P_(0) }]] },
+  toolslash: { length: 0.35, loop: false, priority: 'Action', keys: [[0, { SR: P_(150) }], [0.12, { SR: P_(40, 0, -20), W: P_(0, 20, 0) }], [0.35, { SR: P_(90) }]] },
+  wave: { length: 2.4, loop: false, priority: 'Action', emote: true, keys: [[0, { SR: P_(0, 0, 0) }], [0.3, { SR: P_(0, 0, 160), ER: P_(0, 0, 20), N: P_(0, -10, 0) }], [0.6, { SR: P_(0, 0, 135), ER: P_(0, 0, 45) }], [0.9, { SR: P_(0, 0, 160), ER: P_(0, 0, 10) }], [1.2, { SR: P_(0, 0, 135), ER: P_(0, 0, 45) }], [1.5, { SR: P_(0, 0, 160), ER: P_(0, 0, 10) }], [1.8, { SR: P_(0, 0, 135), ER: P_(0, 0, 45) }], [2.4, { SR: P_(0, 0, 0), ER: P_(0), N: P_(0) }]] },
+  point: { length: 2, loop: false, priority: 'Action', emote: true, keys: [[0, { SR: P_(0) }], [0.25, { SR: P_(95, 0, 5), N: P_(-5, -15, 0) }], [1.7, { SR: P_(95, 0, 5), N: P_(-5, -15, 0) }], [2, { SR: P_(0), N: P_(0) }]] },
+  cheer: { length: 1.6, loop: false, priority: 'Action', emote: true, keys: [[0, { SL: P_(0), SR: P_(0) }], [0.2, { SL: P_(0, 0, -165), SR: P_(0, 0, 165), R: P_(0, 0, 0, 0, 0.6, 0), HL: P_(-10), HR: P_(10) }], [0.45, { SL: P_(0, 0, -150), SR: P_(0, 0, 150), R: P_(0) }], [0.7, { SL: P_(0, 0, -165), SR: P_(0, 0, 165), R: P_(0, 0, 0, 0, 0.6, 0) }], [0.95, { SL: P_(0, 0, -150), SR: P_(0, 0, 150), R: P_(0) }], [1.6, { SL: P_(0), SR: P_(0), HL: P_(0), HR: P_(0) }]] },
+  dance: { length: 1.2, loop: true, priority: 'Action', emote: true, keys: [[0, { W: P_(0, 20, 0), SL: P_(0, 0, -100), SR: P_(60, 0, 20), HL: P_(-20), HR: P_(10), R: P_(0, 0, 0, 0, 0, 0) }], [0.3, { R: P_(0, 0, 0, 0, -0.3, 0), KL: P_(-30), KR: P_(-30) }], [0.6, { W: P_(0, -20, 0), SL: P_(60, 0, -20), SR: P_(0, 0, 100), HL: P_(10), HR: P_(-20), R: P_(0), KL: P_(0), KR: P_(0) }], [0.9, { R: P_(0, 0, 0, 0, -0.3, 0), KL: P_(-30), KR: P_(-30) }], [1.2, { W: P_(0, 20, 0), SL: P_(0, 0, -100), SR: P_(60, 0, 20), HL: P_(-20), HR: P_(10), R: P_(0), KL: P_(0), KR: P_(0) }]] },
+  dance2: { length: 0.8, loop: true, priority: 'Action', emote: true, keys: [[0, { SL: P_(-20, 0, 30), SR: P_(-20, 0, 30), W: P_(0, 0, -8), HL: P_(0, 0, -8), HR: P_(0, 0, -8) }], [0.4, { SL: P_(20, 0, -30), SR: P_(20, 0, -30), W: P_(0, 0, 8), HL: P_(0, 0, 8), HR: P_(0, 0, 8) }], [0.8, { SL: P_(-20, 0, 30), SR: P_(-20, 0, 30), W: P_(0, 0, -8), HL: P_(0, 0, -8), HR: P_(0, 0, -8) }]] },
+  dance3: { length: 1.6, loop: true, priority: 'Action', emote: true, keys: [[0, { SL: P_(0, 0, -90), SR: P_(0, 0, 90), W: P_(0, 0, 0), N: P_(10) }], [0.4, { SL: P_(0, 0, -150), SR: P_(0, 0, 30), W: P_(0, 90, 0), HL: P_(30), KL: P_(-50) }], [0.8, { SL: P_(0, 0, -90), SR: P_(0, 0, 90), W: P_(0, 180, 0), HL: P_(0), KL: P_(0) }], [1.2, { SL: P_(0, 0, -30), SR: P_(0, 0, 150), W: P_(0, 270, 0), HR: P_(30), KR: P_(-50) }], [1.6, { SL: P_(0, 0, -90), SR: P_(0, 0, 90), W: P_(0, 360, 0), HR: P_(0), KR: P_(0) }]] },
+  laugh: { length: 1.6, loop: false, priority: 'Action', emote: true, keys: [[0, { W: P_(0), N: P_(0) }], [0.2, { W: P_(-15), N: P_(-15), SL: P_(30, 0, -20), SR: P_(30, 0, 20) }], [0.4, { W: P_(-5), N: P_(-5) }], [0.6, { W: P_(-15), N: P_(-15) }], [0.8, { W: P_(-5), N: P_(-5) }], [1.0, { W: P_(-15), N: P_(-15) }], [1.6, { W: P_(0), N: P_(0), SL: P_(0), SR: P_(0) }]] },
+};
+const EMOTES = Object.keys(BUILTIN_ANIMS).filter((k) => BUILTIN_ANIMS[k].emote);
+const builtinCache = new Map();
+function builtinAnim(name, rigType) {
+  const key = name + ':' + rigType; if (builtinCache.has(key)) return builtinCache.get(key);
+  const src = BUILTIN_ANIMS[name]; if (!src) return null;
+  const map = ABS_MAP[rigType] || ABS_MAP.R15;
+  const keys = src.keys.map(([t, poses]) => { const out = {}; for (const [k, v] of Object.entries(poses)) if (map[k]) out[map[k]] = v; return { t, ease: 'Sine', poses: out }; });
+  const d = compileAnim({ length: src.length, loop: src.loop, priority: src.priority, keys }); d.builtin = name; builtinCache.set(key, d); return d;
+}
+// validate + pre-index animation data (user data from Studio is untrusted)
+function compileAnim(raw) {
+  if (!raw || typeof raw !== 'object') return null;
+  const length = Math.max(0.05, Math.min(60, +raw.length || 1));
+  const keys = (Array.isArray(raw.keys) ? raw.keys : []).slice(0, 500).filter((k) => k && typeof k === 'object').map((k) => {
+    const poses = {}; if (k.poses && typeof k.poses === 'object') for (const [n, v] of Object.entries(k.poses)) if (Array.isArray(v)) poses[String(n).slice(0, 40)] = [0, 1, 2, 3, 4, 5].map((i) => { const x = +v[i]; return Number.isFinite(x) ? Math.max(-3600, Math.min(3600, x)) : 0; });
+    return { t: Math.max(0, Math.min(length, +k.t || 0)), ease: typeof k.ease === 'string' ? k.ease : 'Linear', name: typeof k.name === 'string' ? k.name.slice(0, 40) : '', poses };
+  }).sort((a, b) => a.t - b.t);
+  const tracks = {}; for (const k of keys) for (const [n, v] of Object.entries(k.poses)) (tracks[n] = tracks[n] || []).push({ t: k.t, v, ease: k.ease });
+  return { length, loop: !!raw.loop, priority: PRIORITY[raw.priority] !== undefined ? raw.priority : 'Action', keys, tracks };
+}
+function sampleAnim(d, t) {
+  const out = {};
+  for (const [n, ks] of Object.entries(d.tracks)) {
+    if (t <= ks[0].t) { out[n] = ks[0].v; continue; }
+    const last = ks[ks.length - 1]; if (t >= last.t) { out[n] = last.v; continue; }
+    let i = 0; while (i < ks.length - 1 && ks[i + 1].t < t) i++;
+    const a = ks[i], b = ks[i + 1]; const span = b.t - a.t; let k = span > 0 ? (t - a.t) / span : 1;
+    if (b.ease === 'Constant') k = 0; else if (b.ease !== 'Linear') k = ease(['Sine', 'Quad', 'Cubic', 'Bounce', 'Elastic', 'Back'].includes(b.ease) ? b.ease : 'Sine', 'InOut', k);
+    out[n] = a.v.map((x, j) => x + (b.v[j] - x) * k);
+  }
+  return out;
+}
+const poseCF = (v) => new CF(new V3(v[3], v[4], v[5]), M3.fromXYZ(v[0] * Math.PI / 180, v[1] * Math.PI / 180, v[2] * Math.PI / 180));
+
+// ---------- tracks ----------
+class Track {
+  constructor(anim, data, name, owner) { this.anim = anim; this.data = data; this.name = name || 'Animation'; this.owner = owner; this.t = 0; this.speed = 1; this.weight = 1; this.w = 0; this.target = 0; this.fade = 0.1; this.playing = false; this.looped = data.loop; this.priority = data.priority; this.sig = {}; this.kfFired = -1; }
+  get __typeName() { return 'AnimationTrack'; }
+  signal(n) { return this.sig[n] || (this.sig[n] = new Signal(n)); }
+  play(fade = 0.1, weight = 1, speed) { this.t = 0; this.weight = weight; this.target = 1; this.fade = Math.max(0.0001, fade); if (speed !== undefined) this.speed = speed; this.playing = true; this.kfFired = -1; const list = this.owner.tracks; if (!list.includes(this)) list.push(this); }
+  stop(fade = 0.1) { if (!this.playing) return; this.target = 0; this.fade = Math.max(0.0001, fade); this.playing = false; this.signal('Stopped').fire(); }
+  __index(k) {
+    const T = this;
+    switch (k) {
+      case 'Play': return (_s, f, w, sp) => T.play(f === undefined ? 0.1 : num0(f), w === undefined ? 1 : num0(w), sp === undefined ? undefined : num0(sp));
+      case 'Stop': return (_s, f) => T.stop(f === undefined ? 0.1 : num0(f));
+      case 'AdjustSpeed': return (_s, s) => { T.speed = s === undefined ? 1 : num0(s); };
+      case 'AdjustWeight': return (_s, w) => { T.weight = w === undefined ? 1 : num0(w); };
+      case 'GetMarkerReachedSignal': return (_s, n) => T.signal('marker:' + toStr(n));
+      case 'GetTimeOfKeyframe': return (_s, n) => { const k = T.data.keys.find((x) => x.name === n); return k ? k.t : 0; };
+      case 'IsPlaying': return T.playing; case 'Length': return T.data.length; case 'Looped': return T.looped; case 'Speed': return T.speed;
+      case 'TimePosition': return T.t; case 'WeightCurrent': return T.w; case 'WeightTarget': return T.target; case 'Name': return T.name;
+      case 'Priority': return enumItem('AnimationPriority', T.priority); case 'Animation': return T.anim || undefined;
+      case 'Stopped': case 'Ended': case 'KeyframeReached': case 'DidLoop': return T.signal(k);
+      case 'Destroy': return () => T.stop(0);
+      default: throw memberErr(k, 'AnimationTrack');
+    }
+  }
+  __newindex(k, v) {
+    if (k === 'Looped') this.looped = $.T(v); else if (k === 'Priority') this.priority = enumName('AnimationPriority', v); else if (k === 'TimePosition') this.t = Math.max(0, num0(v));
+    else throw lerr(`${k} cannot be assigned to on AnimationTrack`);
+  }
+  __tostring() { return this.name; }
+}
+
+// Animation controller attached to a character (ctl)
+function animController(ctl) {
+  if (ctl.anim2) return ctl.anim2;
+  const A = { tracks: [], base: null, baseName: '', rig: null };
+  ctl.anim2 = A; return A;
+}
+function animDataFor(world, ctl, name) { // movement animations: the game's Animate folder overrides the built-in ones
+  const folder = ctl.char.find('Animate') || (world.S.StarterCharacterScripts && world.S.StarterCharacterScripts.find('Animate'));
+  const rigType = (ctl.joints && ctl.joints.type) || 'R15';
+  if (folder) { const a = folder.children.find((c) => c.ClassName === 'Animation' && c.Name.toLowerCase() === name); if (a) { const d = animDataOf(a, rigType); if (d) return d; } }
+  return builtinAnim(name, rigType === 'Custom' ? 'R15' : rigType);
+}
+// Retarget an animation made for one body type to the other (R15 <-> R6), joint by joint.
+function retargetAnim(raw, toRig) {
+  const from = raw && (raw.rig === 'R6' || raw.rig === 'R15') ? raw.rig : null;
+  if (!from || !toRig || from === toRig || !ABS_MAP[toRig]) return raw;
+  const abs = {}; for (const [k, n] of Object.entries(ABS_MAP[from])) abs[n] = k;
+  const keys = (raw.keys || []).map((k) => { const poses = {}; for (const [n, v] of Object.entries((k && k.poses) || {})) { const a = abs[n]; const to = a && ABS_MAP[toRig][a]; if (to) poses[to] = v; } return Object.assign({}, k, { poses }); });
+  return Object.assign({}, raw, { keys, rig: toRig });
+}
+function animDataOf(animInst, rigType) {
+  const src = animInst.p.AnimationData + animInst.p.AnimationId + '|' + rigType;
+  if (animInst._compiled !== undefined && animInst._compiledSrc === src) return animInst._compiled;
+  let d = null;
+  const id = String(animInst.p.AnimationId || '');
+  const m = /^nemzz:\/\/(?:anim|emote)\/(\w+)$/.exec(id);
+  if (m && BUILTIN_ANIMS[m[1]]) d = builtinAnim(m[1], rigType === 'R6' ? 'R6' : 'R15');
+  else if (animInst.p.AnimationData) { try { d = compileAnim(retargetAnim(JSON.parse(animInst.p.AnimationData), rigType === 'R6' ? 'R6' : 'R15')); } catch (_) { d = null; } }
+  animInst._compiled = d; animInst._compiledSrc = src; return d;
+}
+// Work out the pose of every joint and place the character's parts.
+function poseCharacter(world, ctl, dt) {
+  const root = ctl.root; if (!root || ctl.dead) return;
+  if (!ctl.joints || ctl.jointsFor !== ctl.char) { ctl.joints = rigJoints(ctl.char); ctl.jointsFor = ctl.char; }
+  const J = ctl.joints; if (!J) return;
+  const A = animController(ctl);
+  // choose the movement animation
+  let state = 'idle'; const hv = ctl.vel ? Math.hypot(ctl.vel.x, ctl.vel.z) : 0;
+  if (ctl.seat || ctl.sitting) state = 'sit';
+  else if (ctl.climbing) state = 'climb';
+  else if (!ctl.grounded && !ctl.remote) state = ctl.vel && ctl.vel.y > 2 ? 'jump' : 'fall';
+  else if (!ctl.grounded && ctl.remote) state = 'fall';
+  else if (ctl.moving) state = (ctl.hum && ctl.hum.p.WalkSpeed > 22 && (ctl.remote || hv > 20)) ? 'run' : 'walk';
+  if (state !== A.baseName) {
+    const d = animDataFor(world, ctl, state) || animDataFor(world, ctl, state === 'run' ? 'walk' : 'idle');
+    if (A.base) { A.prev = A.base; A.prevT = A.baseT; A.blend = 0; }
+    A.base = d; A.baseName = state; A.baseT = 0;
+  }
+  const spd = state === 'walk' || state === 'run' ? Math.max(0.4, (ctl.remote ? (ctl.hum ? ctl.hum.p.WalkSpeed : 16) : hv) / (state === 'run' ? 24 : 14)) : 1;
+  A.baseT += dt * spd; if (A.prev) { A.prevT += dt; A.blend = Math.min(1, (A.blend || 0) + dt / 0.15); if (A.blend >= 1) A.prev = null; }
+  const at = (d, t) => d.loop ? t % d.length : Math.min(t, d.length);
+  let pose = A.base ? sampleAnim(A.base, at(A.base, A.baseT)) : {};
+  if (A.prev) { const pp = sampleAnim(A.prev, at(A.prev, A.prevT)); pose = blendPose(pp, pose, A.blend); }
+  // tool hold
+  if (ctl.tool && state !== 'sit') { const th = builtinAnim('toolnone', J.type === 'R6' ? 'R6' : 'R15'); pose = Object.assign({}, pose, sampleAnim(th, 0)); }
+  // played tracks, low priority first
+  const tracks = A.tracks.slice().sort((a, b) => PRIORITY[a.priority] - PRIORITY[b.priority]);
+  for (const tr of tracks) {
+    tr.w += (tr.target * tr.weight - tr.w) * Math.min(1, dt / tr.fade);
+    if (!tr.playing && tr.w < 0.01) { A.tracks.splice(A.tracks.indexOf(tr), 1); continue; }
+    if (tr.playing) {
+      const before = tr.t; tr.t += dt * tr.speed;
+      for (let i = 0; i < tr.data.keys.length; i++) { const k = tr.data.keys[i]; if (k.name && k.t > before && k.t <= tr.t) tr.signal('KeyframeReached').fire(k.name); }
+      if (tr.t >= tr.data.length) {
+        if (tr.looped) { tr.t %= tr.data.length; tr.signal('DidLoop').fire(); }
+        else { tr.t = tr.data.length; tr.playing = false; tr.target = 0; tr.signal('Stopped').fire(); tr.signal('Ended').fire(); }
+      }
+    }
+    pose = blendPose(pose, sampleAnim(tr.data, Math.min(tr.t, tr.data.length)), Math.min(1, tr.w));
+  }
+  // place the parts
+  const yawRot = M3.ry(ctl.yaw || 0);
+  const rootCF = ctl.seatCF || (ctl.fixedRoot ? partCF(root) : new CF(root.p.Position, yawRot));
+  if (!ctl.fixedRoot) { root.p.Orientation = M3.toOrientation(rootCF.m); root._m = rootCF.m; root._mo = root.p.Orientation; root._dirty = true; }
+  const cfs = new Map([[root, rootCF]]);
+  const place = (p, cf) => { if (p.ragdoll) return; p.p.Position = cf.p; const o = M3.toOrientation(cf.m); p.p.Orientation = o; p._m = cf.m; p._mo = o; p._dirty = true; };
+  for (const j of J.joints) {
+    const pc = cfs.get(j.parent); if (!pc) continue;
+    const v = pose[j.name]; const cf = pc.mulCF(j.C0).mulCF(v ? poseCF(v) : new CF()).mulCF(j.C1inv);
+    cfs.set(j.part, cf); place(j.part, cf);
+  }
+  for (const r of J.rigid) if (r.part.parent === ctl.char || r.part.isDescendantOf(ctl.char)) place(r.part, rootCF.mulCF(r.B));
+  // accessories
+  for (const a of ctl.acc || []) {
+    const host = a.host || (a.host = findAttach(ctl.char, a.attach)); if (!host || a.part.ragdoll) continue;
+    const hc = cfs.get(host) || partCF(host);
+    place(a.part, hc.mulCF(new CF(a.off, a.rot)));
+  }
+  // held tool
+  if (ctl.tool && ctl.tool.handle && !ctl.tool.handle.destroyed) {
+    const hand = findAttach(ctl.char, 'RightHand');
+    if (hand) {
+      const hc = cfs.get(hand) || partCF(hand);
+      const grip = hc.mulCF(new CF(new V3(0, -hand.p.Size.y / 2, 0), M3.rx(-Math.PI / 2)));
+      const t = ctl.tool.inst; const gp = t.p.GripPos, go = t.p.GripOrientation;
+      const hcf = grip.mulCF(new CF(gp, M3.fromOrientation(go)).inv());
+      place(ctl.tool.handle, hcf);
+      for (const o of ctl.tool.others) if (!o.part.destroyed) place(o.part, hcf.mulCF(o.off));
+    }
+  }
+}
+// Animation Editor preview: pose a dummy in the edit world, then put it back exactly as it was.
+function rigPreview(model) {
+  const J = rigJoints(model); if (!J) return null;
+  const snap = partsIn(model).map((p) => [p, p.p.Position, p.p.Orientation]);
+  const put = (p, cf) => { p.p.Position = cf.p; const o = M3.toOrientation(cf.m); p.p.Orientation = o; p._m = cf.m; p._mo = o; p._dirty = true; };
+  return {
+    type: J.type, names: J.joints.map((j) => j.name),
+    pose(pose) {
+      const cfs = new Map([[J.root, partCF(J.root)]]);
+      for (const j of J.joints) { const pc = cfs.get(j.parent); if (!pc) continue; const v = pose && pose[j.name]; const cf = pc.mulCF(j.C0).mulCF(v ? poseCF(v) : new CF()).mulCF(j.C1inv); cfs.set(j.part, cf); put(j.part, cf); }
+    },
+    sample(raw, t) { const d = compileAnim(raw); return d && d.keys.length ? sampleAnim(d, Math.min(t, d.length)) : {}; },
+    restore() { for (const [p, pos, o] of snap) { p.p.Position = pos; p.p.Orientation = o; p._m = null; p._mo = null; p._dirty = true; } },
+  };
+}
+// UGC: turn parts built around a dummy into a custom accessory ({attach, parts}) for the Catalog.
+function accessoryFromParts(model, parts, attach) {
+  if (!attach) { // pick the closest body part
+    const c = parts.reduce((a, p) => a.add(p.p.Position), new V3(0, 0, 0)).scale(1 / Math.max(1, parts.length)); let best = 'Head', bd = 1e9;
+    for (const a of ACC_ATTACH) { const h = findAttach(model, a); if (h) { const d = h.p.Position.sub(c).len(); if (d < bd - 0.01) { bd = d; best = a; } } }
+    attach = best;
+  }
+  const host = findAttach(model, attach); if (!host) return null;
+  const inv = partCF(host).inv();
+  const body = RIGS[rigOf(model)]; const list = parts.filter((p) => !(body && p.isDescendantOf(model) && body.parts[p.Name])).slice(0, 40).map((p) => {
+    const rel = inv.mulCF(partCF(p)); const o = M3.toOrientation(rel.m); const s = p.p.Size;
+    const shape = p.ClassName === 'WedgePart' ? 'Wedge' : (p.p.Shape || 'Block');
+    return [shape, [s.x, s.y, s.z], [rel.p.x, rel.p.y, rel.p.z], [o.x, o.y, o.z], p.p.Color.hex(), p.p.Material, p.p.Transparency];
+  });
+  return cleanAccessory({ attach, parts: list });
+}
+function dummyNode(rigType) {
+  const m = buildRigModel(rigType === 'R6' ? 'R6' : 'R15', rigType === 'R6' ? 'R6 Dummy' : 'R15 Dummy', new V3(0, 3, 0)); m.transient = false;
+  for (const p of partsIn(m)) { p.charPart = false; p.p.CanCollide = p.Name !== 'HumanoidRootPart'; }
+  const head = m.find('Head'); if (head) head.p.Color = C3.hex('#f5cd30');
+  return serialize(m);
+}
+function blendPose(a, b, k) {
+  if (k >= 1) return Object.assign({}, a, b);
+  const out = Object.assign({}, a);
+  for (const [n, v] of Object.entries(b)) { const base = a[n] || [0, 0, 0, 0, 0, 0]; out[n] = base.map((x, i) => x + (v[i] - x) * k); }
+  return out;
+}
+
+// ===================================================================
+// GAMEPLAY: characters (R6/R15/StarterCharacter), animations API, emotes, tools, seats, vehicles
+// ===================================================================
+Object.assign(World.prototype, {
+  pickRig(plr) {
+    const at = this.S.StarterPlayer.p.AvatarType;
+    if (at === 'R6' || at === 'R15') return at;
+    return plr && plr._look && plr._look.body === 'R6' ? 'R6' : 'R15';
+  },
+  buildCharacter(plr, pos, remote) {
+    const sc = this.S.StarterPlayer.find('StarterCharacter');
+    let m;
+    if (sc && sc.ClassName === 'Model' && sc.find('HumanoidRootPart') && isPart(sc.find('HumanoidRootPart'))) {
+      m = sc.clone(); m.Name = plr.Name; m.transient = true; m._custom = true;
+      const root = m.find('HumanoidRootPart'); const d = pos.sub(root.p.Position);
+      for (const p of partsIn(m)) { p.p.Position = p.p.Position.add(d); p._dirty = true; }
+      if (remote) for (const s of m.descendants()) if (s.ClassName === 'Script' || s.ClassName === 'LocalScript') s.destroy();
+      let hum = m.find('Humanoid'); if (!hum) { hum = new Inst('Humanoid'); hum.Name = 'Humanoid'; hum.parent = m; m.children.push(hum); }
+      if (!hum.find('Animator')) { const an = new Inst('Animator'); an.Name = 'Animator'; an.parent = hum; hum.children.push(an); }
+      m._primary = root;
+    } else m = buildRigModel(this.pickRig(plr), plr.Name, pos, {});
+    for (const p of partsIn(m)) { p.charPart = true; p.p.Anchored = true; p.p.CanCollide = false; }
+    const hum = m.find('Humanoid');
+    hum.p.DisplayName = plr.p.DisplayName; hum.p.WalkSpeed = this.S.StarterPlayer.p.CharacterWalkSpeed; hum.p.JumpPower = this.S.StarterPlayer.p.CharacterJumpPower;
+    hum.p.RigType = m.find('Torso') ? 'R6' : 'R15';
+    return m;
+  },
+  dressCharacter(ctl, plr) { if (!ctl.char._custom) applyLook(this, ctl, plr._look, this.loadImage); },
+  // ---------- animations ----------
+  ctlForHumanoid(hum) {
+    const m = hum && hum.parent; if (!m) return null;
+    let c = this.ctls.get(m);
+    if (!c && m.find('HumanoidRootPart')) { // an NPC / dummy: animate it in place
+      const root = m.find('HumanoidRootPart');
+      c = { char: m, root, hum, npc: true, grounded: true, yaw: 0, vel: V3.ZERO, fixedRoot: true };
+      this.ctls.set(m, c);
+    }
+    return c;
+  },
+  loadAnimation(hum, anim) {
+    if (!(anim instanceof Inst) || anim.ClassName !== 'Animation') throw lerr('LoadAnimation requires an Animation object');
+    const ctl = this.ctlForHumanoid(hum); if (!ctl) throw lerr('LoadAnimation: this Humanoid is not in a character model');
+    if (!ctl.joints || ctl.jointsFor !== ctl.char) { ctl.joints = rigJoints(ctl.char); ctl.jointsFor = ctl.char; }
+    const d = animDataOf(anim, ctl.joints ? ctl.joints.type : 'R15');
+    if (!d) throw lerr(`Animation "${anim.Name}" has no keyframes. Open it in the Animation Editor or set AnimationId.`);
+    const tr = new Track(anim, d, anim.Name, animController(ctl)); tr.path = anim.fullName();
+    if (ctl.local) tr.signal('Stopped').native(() => {});
+    return tr;
+  },
+  playEmote(ctl, name) {
+    if (!ctl || ctl.dead || !BUILTIN_ANIMS[name] || !BUILTIN_ANIMS[name].emote) return false;
+    if (!ctl.joints || ctl.jointsFor !== ctl.char) { ctl.joints = rigJoints(ctl.char); ctl.jointsFor = ctl.char; }
+    const A = animController(ctl);
+    for (const t of A.tracks) if (t.emote) t.stop(0.2);
+    const tr = new Track(null, builtinAnim(name, ctl.joints && ctl.joints.type === 'R6' ? 'R6' : 'R15'), name, A); tr.emote = name;
+    tr.play(0.2); return true;
+  },
+  actionTag(ctl) { // what to tell other players we're playing
+    const A = ctl.anim2; if (!A) return '';
+    const t = A.tracks.filter((x) => x.playing && PRIORITY[x.priority] >= PRIORITY.Movement).pop();
+    if (!t) return '';
+    return t.emote ? 'e:' + t.emote : t.path ? 'p:' + t.path : '';
+  },
+  applyActionTag(ctl, tag) {
+    if (ctl.actionTag === tag) return; ctl.actionTag = tag;
+    const A = animController(ctl); for (const t of A.tracks) if (t.netPlayed) t.stop(0.2);
+    if (!tag) return;
+    let tr = null;
+    if (tag.startsWith('e:')) { const n = tag.slice(2); if (BUILTIN_ANIMS[n]) tr = new Track(null, builtinAnim(n, rigOf(ctl.char) === 'R6' ? 'R6' : 'R15'), n, A); }
+    else if (tag.startsWith('p:')) { const a = this.byPath(tag.slice(2)); if (a && a.ClassName === 'Animation') { const d = animDataOf(a, rigOf(ctl.char)); if (d) tr = new Track(a, d, a.Name, A); } }
+    if (tr) { tr.netPlayed = true; tr.play(0.2); }
+  },
+  // ---------- tools ----------
+  setupBackpack() {
+    const lp = this.localPlayer; const bp = lp.find('Backpack'); if (!bp) return;
+    for (const c of bp.children.slice()) c.destroy();
+    for (const c of this.S.StarterPack.children) if (c.ClassName === 'Tool') { const x = c.clone(); if (x) x.setParent(bp); }
+  },
+  toolAdded(tool, ctl) { // called when a Tool is put into the local character
+    if (ctl.tool && ctl.tool.inst === tool) return;
+    for (const c of ctl.char.children) if (c !== tool && c.ClassName === 'Tool') c.setParent(this.localPlayer.find('Backpack'));
+    const handle = tool.find('Handle');
+    if (tool.p.RequiresHandle && (!handle || !isPart(handle))) { this.out('warn', `Tool "${tool.Name}" needs a part named Handle.`); }
+    const others = [];
+    if (handle && isPart(handle)) {
+      const inv = partCF(handle).inv();
+      for (const p of partsIn(tool)) if (p !== handle) { others.push({ part: p, off: inv.mulCF(partCF(p)) }); }
+      for (const p of partsIn(tool)) { p.isTool = true; p.charPart = true; p._wasAnchored = p.p.Anchored; p.p.Anchored = true; p.p.CanCollide = false; }
+    }
+    ctl.tool = { inst: tool, handle: handle && isPart(handle) ? handle : null, others };
+    tool.fire('Equipped', this._mouse || undefined);
+    this.hudDirty = true;
+  },
+  toolRemoved(tool, ctl) {
+    if (!ctl.tool || ctl.tool.inst !== tool) return;
+    if (ctl.tool.handle) { const inv = partCF(ctl.tool.handle).inv(); for (const p of partsIn(tool)) { p.isTool = false; p.charPart = false; } }
+    ctl.tool = null; tool.fire('Unequipped'); this.hudDirty = true;
+  },
+  equipTool(tool) {
+    const ctl = this.localCtl; if (!ctl || ctl.dead || !tool || tool.ClassName !== 'Tool') return;
+    if (ctl.tool && ctl.tool.inst === tool) { tool.setParent(this.localPlayer.find('Backpack')); return; }
+    tool.setParent(ctl.char);
+  },
+  activateTool(down) {
+    const ctl = this.localCtl; const t = ctl && ctl.tool; if (!t || ctl.dead) return;
+    const tool = t.inst; if (!tool.p.Enabled || tool.p.ManualActivationOnly) return;
+    if (down) tool.fire('Activated'); else tool.fire('Deactivated');
+  },
+  // handle hitboxes: tools touch parts and other players
+  toolTouches(ctl) {
+    const h = ctl.tool && ctl.tool.handle; if (!h || h.destroyed || !h.p.CanTouch) return;
+    const pieces = [h, ...ctl.tool.others.map((o) => o.part)];
+    for (const piece of pieces) {
+      const s = piece.p.Size; const m = partRot(piece); const L = Math.max(s.x, s.y, s.z); const r = Math.max(0.35, (s.x + s.y + s.z - L) / 4);
+      const axis = s.y >= s.x && s.y >= s.z ? new V3(m[1], m[4], m[7]) : s.x >= s.z ? new V3(m[0], m[3], m[6]) : new V3(m[2], m[5], m[8]);
+      const n = Math.max(1, Math.ceil(L / (r * 2)));
+      for (let i = 0; i < n; i++) {
+        const c = piece.p.Position.add(axis.scale((i + 0.5) / n * L - L / 2));
+        for (const p of this.parts) {
+          if (p === piece || p.isDescendantOf(ctl.char) || !p.p.CanTouch || (p.charPart && !p.parent)) continue;
+          if (spherePush(c, r, p)) this.touchPair(piece, p);
+        }
+      }
+    }
+  },
+  // ---------- seats & vehicles ----------
+  sit(ctl, seat) {
+    if (ctl.seat || ctl.dead || seat.p.Disabled || seat._occupant || (ctl.seatCooldown || 0) > 0) return;
+    ctl.seat = seat; seat._occupant = ctl.hum; ctl.hum.p.Sit = true; ctl.vel = V3.ZERO;
+    ctl.hum.fire('Seated', true, seat); seat.fire('Changed', 'Occupant'); if (seat.sig && seat.sig['prop:Occupant']) seat.sig['prop:Occupant'].fire();
+    if (seat.ClassName === 'VehicleSeat') { seat._spd = 0; seat._groundOff = undefined; }
+  },
+  unsit(ctl) {
+    const seat = ctl.seat; if (!seat) return;
+    seat._occupant = null; ctl.seat = null; ctl.seatCF = null; ctl.hum.p.Sit = false; ctl.seatCooldown = 0.8;
+    ctl.root.p.Position = ctl.root.p.Position.add(new V3(0, 2, 0)); ctl.vel = new V3(0, 35, 0); ctl.grounded = false;
+    if (seat.ClassName === 'VehicleSeat') { seat.setRaw('Throttle', 0); seat.setRaw('Steer', 0); }
+    ctl.hum.fire('Seated', false, undefined); seat.fire('Changed', 'Occupant'); if (seat.sig && seat.sig['prop:Occupant']) seat.sig['prop:Occupant'].fire();
+  },
+  vehicleParts(seat) {
+    const m = seat.parent && seat.parent.ClassName === 'Model' ? seat.parent : null;
+    return { model: m, parts: m ? partsIn(m).filter((p) => !p.charPart) : [seat] };
+  },
+  moveVehicle(parts, pivot, dyaw, delta) {
+    const R = M3.ry(dyaw);
+    for (const p of parts) { const rel = p.p.Position.sub(pivot); p.setRaw('Position', pivot.add(M3.apply(R, rel)).add(delta), true); p.setRaw('Orientation', M3.toOrientation(M3.mul(R, partRot(p))), true); }
+  },
+  driveVehicle(ctl, seat, f, r, dt) {
+    const { model, parts } = this.vehicleParts(seat); const own = new Set(parts);
+    seat.setRaw('Throttle', Math.sign(f), true); seat.setRaw('Steer', Math.sign(r), true);
+    const max = Math.max(0, seat.p.MaxSpeed); const acc = Math.max(4, seat.p.Torque * 3);
+    let spd = seat._spd || 0; const target = f * max;
+    spd += Math.max(-acc * dt, Math.min(acc * dt, target - spd)); if (!f) spd *= Math.pow(0.4, dt);
+    const m = partRot(seat); let fwd = new V3(-m[2], 0, -m[8]); fwd = fwd.len() > 1e-4 ? fwd.unit() : new V3(0, 0, -1);
+    const dyaw = -r * seat.p.TurnSpeed * dt * Math.max(-1, Math.min(1, spd / Math.max(1, max * 0.25)));
+    const filt = (p) => !own.has(p) && !p.charPart && p.p.CanCollide;
+    if (seat._groundOff === undefined) { const g0 = this.raycast(seat.p.Position, new V3(0, -60, 0), filt); seat._groundOff = g0 ? seat.p.Position.y - g0.pos.y : 3; seat._vy = 0; }
+    let delta = fwd.scale(spd * dt);
+    const b = boundsOf(parts); const half = b ? Math.max(b.size.x, b.size.z) / 2 : 2;
+    if (Math.abs(spd) > 0.01) { const wall = this.raycast(seat.p.Position.add(new V3(0, 0.5, 0)), fwd.scale(Math.sign(spd) * (half + Math.abs(spd * dt) + 0.2)), filt); if (wall) { delta = V3.ZERO; spd = -spd * 0.2; } }
+    const probe = seat.p.Position.add(delta);
+    const g = this.raycast(probe.add(new V3(0, 4, 0)), new V3(0, -64, 0), filt);
+    let dy;
+    if (g && g.pos.y > probe.y - seat._groundOff - 3) { const want = g.pos.y + seat._groundOff; dy = (want - seat.p.Position.y) * Math.min(1, dt * 12); seat._vy = 0; }
+    else { seat._vy = (seat._vy || 0) - this.S.Workspace.p.Gravity * dt; dy = seat._vy * dt; }
+    seat._spd = spd;
+    this.moveVehicle(parts, seat.p.Position, dyaw, new V3(delta.x, dy, delta.z));
+    ctl.yaw += dyaw;
+    if (this.room) { this.vehT = (this.vehT || 0) + dt; if (this.vehT > 0.1) { this.vehT = 0; const cf = partCF(seat); this.netSend('veh', { p: (model || seat).fullName(), s: seat.fullName(), c: [cf.p.x, cf.p.y, cf.p.z, ...cf.m].map(r4) }); } }
+  },
+  netVehicle(d) {
+    const seat = this.byPath(String(d.s || '')); if (!seat || seat.ClassName !== 'VehicleSeat' || !Array.isArray(d.c) || d.c.length !== 12) return;
+    if (this.localCtl && this.localCtl.seat === seat) return;
+    const target = new CF(new V3(+d.c[0], +d.c[1], +d.c[2]), d.c.slice(3).map(Number));
+    if (target.m.some((x) => !Number.isFinite(x)) || !Number.isFinite(target.p.x)) return;
+    const { parts } = this.vehicleParts(seat); const cur = partCF(seat); const T = target.mulCF(cur.inv());
+    for (const p of parts) this.setPartCF(p, T.mulCF(partCF(p)));
+  },
+  // damage to other players is sent to them (each player's device owns their own health)
+  hurtRemote(ctl, newHealth) {
+    const amount = ctl.hum.p.Health - newHealth; if (!(amount > 0) || !ctl.remote) return;
+    ctl.hum.setRaw('Health', Math.max(0, newHealth));
+    this.netSend('hurt', { a: Math.min(1e6, amount) }, ctl.remote.p.UserId);
+  },
+});
+
+// methods for the new classes
+const _baseMethods = World.prototype.methods;
+World.prototype.methods = function (inst, k) {
+  const W = this; const c = inst.ClassName;
+  if (c === 'Humanoid' || c === 'Animator') {
+    const hum = c === 'Humanoid' ? inst : inst.parent;
+    if (k === 'LoadAnimation') return (_s, a) => W.loadAnimation(hum, a);
+    if (k === 'GetPlayingAnimationTracks') return () => { const ctl = W.ctlForHumanoid(hum); return $.tb(ctl && ctl.anim2 ? ctl.anim2.tracks.filter((t) => t.playing) : [], []); };
+    if (c === 'Humanoid') {
+      if (k === 'PlayEmote') return (_s, n) => W.playEmote(W.ctlForHumanoid(hum), toStr(n).toLowerCase());
+      if (k === 'EquipTool') return (_s, t) => { if (W.localCtl && W.localCtl.hum === hum) W.equipTool(t); };
+      if (k === 'UnequipTools') return () => { const ctl = W.localCtl; if (ctl && ctl.hum === hum && ctl.tool) ctl.tool.inst.setParent(W.localPlayer.find('Backpack')); };
+      if (k === 'Sit') return (_s, seat) => { const ctl = W.ctlForHumanoid(hum); if (ctl && seat && (seat.ClassName === 'Seat' || seat.ClassName === 'VehicleSeat')) W.sit(ctl, seat); };
+    }
+  }
+  if ((c === 'Seat' || c === 'VehicleSeat') && k === 'Sit') return (s, hum) => { const ctl = W.ctlForHumanoid(hum); if (ctl) W.sit(ctl, s); };
+  if (c === 'Tool' && k === 'Activate') return (s) => { s.fire('Activated'); };
+  if (c === 'Tool' && k === 'Deactivate') return (s) => { s.fire('Deactivated'); };
+  if (c === 'Camera' && k === 'Shake') return (_s, intensity, dur) => { W.shake = { i: Math.min(5, num0(intensity) || 1), t: Math.min(10, num0(dur) || 0.5), d: Math.min(10, num0(dur) || 0.5) }; };
+  return _baseMethods.call(this, inst, k);
+};
+const _baseVGet = World.prototype.virtualGet;
+World.prototype.virtualGet = function (i, k) {
+  if ((i.ClassName === 'Seat' || i.ClassName === 'VehicleSeat') && k === 'Occupant') return i._occupant && !i._occupant.destroyed ? i._occupant : NIL;
+  if (i.ClassName === 'Humanoid' && k === 'SeatPart') { const ctl = this.ctls && this.ctls.get(i.parent); return ctl && ctl.seat ? ctl.seat : NIL; }
+  if (i.ClassName === 'Humanoid' && k === 'Animator') return i.find('Animator') || NIL;
+  return _baseVGet.call(this, i, k);
+};
 
 // ===================================================================
 // RENDERER (WebGL2): parts with Roblox-like materials, shadows, sky, lights, particles, gizmos
@@ -8092,8 +9079,26 @@ void main(){ vec4 a = uInvVP * vec4(vP, 1.0, 1.0); vec3 d = normalize(a.xyz/a.w)
   float sd = max(dot(d, uSunDir), 0.0); c += uSunCol * (pow(sd, 900.0)*2.5 + pow(sd, 12.0)*0.18);
   if (uNight > 0.0 && d.y > 0.0) { vec3 g = floor(d*220.0); float s = step(0.9965, h(g)); c += vec3(s) * uNight * 0.9; }
   frag = vec4(c, 1.0); }`;
-const VS_PT = GLSL_HEAD + 'layout(location=0) in vec4 aP; layout(location=1) in vec4 aC; uniform mat4 uVP; uniform float uScale; out vec4 vC; void main(){ vec4 p = uVP*vec4(aP.xyz,1.0); gl_Position = p; gl_PointSize = clamp(aP.w*uScale/max(p.w,0.1), 1.0, 256.0); vC = aC; }';
-const FS_PT = GLSL_HEAD + 'in vec4 vC; out vec4 frag; void main(){ vec2 d = gl_PointCoord-0.5; float a = smoothstep(0.5,0.2,length(d)); frag = vec4(vC.rgb, vC.a*a); }';
+const VS_PT = GLSL_HEAD + 'layout(location=0) in vec4 aP; layout(location=1) in vec4 aC; layout(location=2) in vec4 aS; uniform mat4 uVP; uniform float uScale; out vec4 vC; out vec4 vS; void main(){ vec4 p = uVP*vec4(aP.xyz,1.0); gl_Position = p; gl_PointSize = clamp(aP.w*uScale/max(p.w,0.1), 1.0, 384.0); vC = aC; vS = aS; }';
+const FS_PT = GLSL_HEAD + `in vec4 vC; in vec4 vS; out vec4 frag;
+void main(){ vec2 q = gl_PointCoord-0.5; float c = cos(vS.y), s = sin(vS.y); vec2 d = vec2(c*q.x - s*q.y, s*q.x + c*q.y); int sh = int(vS.x+0.5); float a;
+  if (sh==1) { a = smoothstep(0.5,0.0,length(d*vec2(1.0,5.0))) ; }
+  else if (sh==2) { float k = abs(d.x)*abs(d.y)*60.0 + length(d)*1.6; a = clamp(1.0-k,0.0,1.0) + smoothstep(0.18,0.0,length(d)); }
+  else if (sh==3) { float n = sin(d.x*19.0+vS.y*3.0)*sin(d.y*17.0-vS.y*2.0)*0.12; a = smoothstep(0.5,0.05,length(d)+n)*0.75; }
+  else if (sh==4) { a = step(max(abs(d.x),abs(d.y)),0.42); }
+  else if (sh==5) { float r = length(d); a = smoothstep(0.07,0.0,abs(r-0.36)); }
+  else if (sh==6) { vec2 h = d*2.6; h.y = -h.y + 0.25; float v = pow(h.x*h.x + h.y*h.y - 0.35, 3.0) - h.x*h.x*h.y*h.y*h.y; a = smoothstep(0.02,-0.02,v); }
+  else if (sh==7) { float r = length(d); a = smoothstep(0.06,0.0,abs(r-0.4))*0.9 + smoothstep(0.12,0.0,length(d-vec2(-0.15,-0.15)))*0.8 + 0.12*step(r,0.4); }
+  else { a = smoothstep(0.5,0.15,length(d)); }
+  if (a < 0.01) discard; frag = vec4(vC.rgb*(1.0+vS.z*0.6), vC.a*clamp(a,0.0,1.0)); }`;
+const VS_RB = GLSL_HEAD + 'layout(location=0) in vec3 aP; layout(location=1) in vec4 aC; uniform mat4 uVP; out vec4 vC; void main(){ gl_Position = uVP*vec4(aP,1.0); vC = aC; }';
+const FS_RB = GLSL_HEAD + 'in vec4 vC; out vec4 frag; void main(){ frag = vC; }';
+const SKY_PRESETS = {
+  Sunset: { top: [0.22, 0.2, 0.45], hor: [1.0, 0.55, 0.3], sun: [1, 0.6, 0.35], clock: 18.2 }, Night: { top: [0.01, 0.02, 0.07], hor: [0.05, 0.07, 0.16], sun: [0.25, 0.3, 0.5], night: 1 },
+  Space: { top: [0, 0, 0.01], hor: [0.02, 0.0, 0.05], sun: [0.9, 0.9, 1], night: 1 }, Alien: { top: [0.1, 0.4, 0.25], hor: [0.7, 1.0, 0.5], sun: [0.8, 1, 0.6] },
+  Candy: { top: [0.95, 0.55, 0.85], hor: [1, 0.85, 0.95], sun: [1, 0.9, 0.95] }, Storm: { top: [0.2, 0.22, 0.26], hor: [0.4, 0.42, 0.45], sun: [0.45, 0.47, 0.5] },
+  Ocean: { top: [0.05, 0.35, 0.7], hor: [0.55, 0.85, 0.95], sun: [1, 1, 0.95] },
+};
 
 function skyColors(clock) {
   const t = ((clock % 24) + 24) % 24; const ang = (t - 6) / 12 * Math.PI; // 6 -> sunrise, 12 -> noon, 18 -> sunset
@@ -8117,6 +9122,7 @@ function createRenderer(canvas) {
     const u = {}; const n = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS); for (let i = 0; i < n; i++) { const info = gl.getActiveUniform(p, i); u[info.name.replace('[0]', '')] = gl.getUniformLocation(p, info.name); }
     return { p, u };
   };
+  const progRb = compile(VS_RB, FS_RB); const rbVao = gl.createVertexArray(); const rbBuf = gl.createBuffer(); gl.bindVertexArray(rbVao); gl.bindBuffer(gl.ARRAY_BUFFER, rbBuf); gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 28, 0); gl.enableVertexAttribArray(1); gl.vertexAttribPointer(1, 4, gl.FLOAT, false, 28, 12); gl.bindVertexArray(null);
   const progMain = compile(VS_MAIN, FS_MAIN), progDepth = compile(VS_DEPTH, FS_DEPTH), progFlat = compile(VS_FLAT, FS_FLAT), progSky = compile(VS_SKY, FS_SKY), progPt = compile(VS_PT, FS_PT);
   const meshes = {};
   for (const [name, d] of Object.entries(meshData())) {
@@ -8137,7 +9143,7 @@ function createRenderer(canvas) {
   const shadowFB = gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, shadowFB); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.TEXTURE_2D, shadowTex, 0); gl.drawBuffers([gl.NONE]); gl.readBuffer(gl.NONE);
   gl.bindFramebuffer(gl.FRAMEBUFFER, null);
   const ptVao = gl.createVertexArray(); const ptBuf = gl.createBuffer();
-  gl.bindVertexArray(ptVao); gl.bindBuffer(gl.ARRAY_BUFFER, ptBuf); gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 4, gl.FLOAT, false, 32, 0); gl.enableVertexAttribArray(1); gl.vertexAttribPointer(1, 4, gl.FLOAT, false, 32, 16); gl.bindVertexArray(null);
+  gl.bindVertexArray(ptVao); gl.bindBuffer(gl.ARRAY_BUFFER, ptBuf); gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 4, gl.FLOAT, false, 48, 0); gl.enableVertexAttribArray(1); gl.vertexAttribPointer(1, 4, gl.FLOAT, false, 48, 16); gl.enableVertexAttribArray(2); gl.vertexAttribPointer(2, 4, gl.FLOAT, false, 48, 32); gl.bindVertexArray(null);
 
   const texCache = new WeakMap();
   const bindTex = (t) => {
@@ -8160,7 +9166,11 @@ function createRenderer(canvas) {
   let viewInfo = null;
   function render(world, cam, opt = {}) {
     const W = canvas.width, H = canvas.height; const aspect = W / Math.max(H, 1);
-    const L = world.S.Lighting.p; const sky = skyColors(L.ClockTime);
+    const Lg = world.S.Lighting; const L = Object.assign({}, Lg.p); const sky = skyColors(L.ClockTime);
+    for (const c of Lg.children) {
+      if (c.ClassName === 'Sky') { const pr = SKY_PRESETS[c.p.SkyPreset]; if (pr) { sky.top = pr.top; sky.hor = pr.hor; sky.sunCol = pr.sun.map((v) => v * (pr.night ? 0.45 : 1)); if (pr.night) sky.night = Math.min(1, c.p.StarCount / 3000); } if (!c.p.CelestialBodiesShown) sky.hideSun = true; else if (pr && pr.night) sky.night = Math.min(1, c.p.StarCount / 3000); }
+      if (c.ClassName === 'Atmosphere') { const d = Math.max(0, Math.min(1, c.p.Density)); if (d > 0) { L.FogEnd = Math.min(L.FogEnd, 40 + (1 - d) * 900); L.FogStart = 0; L.FogColor = c.p.Color; } }
+    }
     const proj = Mat4.persp(cam.fov * Math.PI / 180, aspect, 0.1, 4000); const view = Mat4.view(cam.m, cam.pos); const vp = Mat4.mul(proj, view);
     viewInfo = { vp, inv: Mat4.inv(vp), W: canvas.clientWidth || W, H: canvas.clientHeight || H, cam };
     const parts = []; const trans = [];
@@ -8185,7 +9195,7 @@ function createRenderer(canvas) {
     // sky
     gl.disable(gl.DEPTH_TEST); gl.useProgram(progSky.p);
     const viewRot = Mat4.view(cam.m, V3.ZERO); gl.uniformMatrix4fv(progSky.u.uInvVP, false, Mat4.inv(Mat4.mul(proj, viewRot)));
-    gl.uniform3fv(progSky.u.uTop, sky.top); gl.uniform3fv(progSky.u.uHorizon, L.FogEnd < 2000 ? [L.FogColor.r, L.FogColor.g, L.FogColor.b] : sky.hor); gl.uniform3f(progSky.u.uSunDir, sky.sun.x, sky.sun.y, sky.sun.z); gl.uniform3fv(progSky.u.uSunCol, sky.sunCol); gl.uniform1f(progSky.u.uNight, sky.night);
+    gl.uniform3fv(progSky.u.uTop, sky.top); gl.uniform3fv(progSky.u.uHorizon, L.FogEnd < 2000 ? [L.FogColor.r, L.FogColor.g, L.FogColor.b] : sky.hor); gl.uniform3f(progSky.u.uSunDir, sky.hideSun ? 0 : sky.sun.x, sky.hideSun ? -1 : sky.sun.y, sky.hideSun ? 0 : sky.sun.z); gl.uniform3fv(progSky.u.uSunCol, sky.sunCol); gl.uniform1f(progSky.u.uNight, sky.night);
     gl.bindVertexArray(null); gl.drawArrays(gl.TRIANGLES, 0, 3);
     // parts
     gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL); gl.enable(gl.CULL_FACE); gl.cullFace(gl.BACK);
@@ -8248,12 +9258,36 @@ function createRenderer(canvas) {
       gl.depthMask(true);
     }
     // particles
+    // trails and beams (ribbons that face the camera)
+    const rb = [];
+    const ribbon = (pts, widthAt, colorAt) => {
+      for (let i = 0; i < pts.length - 1; i++) {
+        const a = pts[i], b = pts[i + 1]; const dir = b.sub(a); if (dir.len() < 1e-4) continue;
+        const toCam = cam.pos.sub(a); let side = dir.cross(toCam); if (side.len() < 1e-5) continue; side = side.unit();
+        const k0 = i / (pts.length - 1), k1 = (i + 1) / (pts.length - 1);
+        const w0 = widthAt(k0) / 2, w1 = widthAt(k1) / 2; const c0 = colorAt(k0), c1 = colorAt(k1);
+        const A1 = a.add(side.scale(w0)), A2 = a.sub(side.scale(w0)), B1 = b.add(side.scale(w1)), B2 = b.sub(side.scale(w1));
+        for (const [p, c] of [[A1, c0], [A2, c0], [B1, c1], [B1, c1], [A2, c0], [B2, c1]]) rb.push(p.x, p.y, p.z, c[0], c[1], c[2], c[3]);
+      }
+    };
+    const mixC = (a, b, k, al, glow) => [(a.r + (b.r - a.r) * k) * (1 + glow * 0.5), (a.g + (b.g - a.g) * k) * (1 + glow * 0.5), (a.b + (b.b - a.b) * k) * (1 + glow * 0.5), al];
+    if (world.trails) for (const tr of world.trails) { const pts = tr._pts; if (!pts || pts.length < 2 || !tr.parent) continue; const P = tr.p; const list = pts.map((q) => q.pos).concat([tr.parent.p.Position]); ribbon(list, (k) => P.Width * k, (k) => mixC(P.ColorEnd, P.Color, k, (1 - P.Transparency) * k, P.LightEmission)); }
+    if (world.beams) for (const bm of world.beams) {
+      const P = bm.p; if (!P.Enabled || !P.Part0 || !P.Part1 || P.Part0.destroyed || P.Part1.destroyed) continue;
+      const a = P.Part0.p.Position, b = P.Part1.p.Position; const mid = a.add(b).scale(0.5).add(new V3(0, P.CurveSize, 0)); const pts = []; const tt = performance.now() / 1000;
+      for (let i = 0; i <= 16; i++) { const k = i / 16; const p0 = a.scale((1 - k) * (1 - k)).add(mid.scale(2 * k * (1 - k))).add(b.scale(k * k)); pts.push(P.Wobble ? p0.add(new V3(Math.sin(tt * 9 + k * 13) * P.Wobble * Math.sin(k * Math.PI), Math.cos(tt * 7 + k * 11) * P.Wobble * Math.sin(k * Math.PI), 0)) : p0); }
+      ribbon(pts, (k) => P.Width0 + (P.Width1 - P.Width0) * k, (k) => mixC(P.Color, P.ColorEnd, k, 1 - P.Transparency, P.LightEmission));
+    }
+    if (rb.length) {
+      gl.useProgram(progRb.p); gl.uniformMatrix4fv(progRb.u.uVP, false, vp); gl.bindVertexArray(rbVao); gl.bindBuffer(gl.ARRAY_BUFFER, rbBuf); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(rb), gl.DYNAMIC_DRAW);
+      gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE); gl.depthMask(false); gl.disable(gl.CULL_FACE); gl.drawArrays(gl.TRIANGLES, 0, rb.length / 7); gl.enable(gl.CULL_FACE); gl.depthMask(true); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+    }
     if (world.particles && world.particles.length) {
-      const n = world.particles.length; const buf = new Float32Array(n * 8);
-      world.particles.forEach((pt, i) => { const k = pt.age / pt.life; const sz = pt.size * (pt.shrink ? (1 - k) : 1); buf.set([pt.pos.x, pt.pos.y, pt.pos.z, sz, pt.color.r * (1 + pt.glow * 0.4), pt.color.g * (1 + pt.glow * 0.4), pt.color.b * (1 + pt.glow * 0.4), pt.alpha * (1 - k)], i * 8); });
+      const n = world.particles.length; const buf = new Float32Array(n * 12);
+      world.particles.forEach((pt, i) => { const k = pt.age / pt.life; const sz = pt.s0 + (pt.s1 - pt.s0) * k; const c0 = pt.c0, c1 = pt.c1 || pt.c0; buf.set([pt.pos.x, pt.pos.y, pt.pos.z, Math.max(0, sz), c0.r + (c1.r - c0.r) * k, c0.g + (c1.g - c0.g) * k, c0.b + (c1.b - c0.b) * k, Math.max(0, pt.a0 + (pt.a1 - pt.a0) * k), pt.shape || 0, pt.rot || 0, pt.glow || 0, 0], i * 12); });
       gl.useProgram(progPt.p); gl.uniformMatrix4fv(progPt.u.uVP, false, vp); gl.uniform1f(progPt.u.uScale, H * 0.9);
       gl.bindVertexArray(ptVao); gl.bindBuffer(gl.ARRAY_BUFFER, ptBuf); gl.bufferData(gl.ARRAY_BUFFER, buf, gl.DYNAMIC_DRAW);
-      gl.blendFunc(gl.SRC_ALPHA, gl.ONE); gl.depthMask(false); gl.drawArrays(gl.POINTS, 0, n); gl.depthMask(true); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+      gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(false); gl.drawArrays(gl.POINTS, 0, n); gl.depthMask(true); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
     }
     // editor overlays
     if (opt.overlay) opt.overlay(api);
@@ -8581,6 +9615,15 @@ const PLAY_CSS = `
 #over{position:absolute;inset:0;z-index:60;background:rgba(6,8,14,.86);display:none;align-items:center;justify-content:center;text-align:center;padding:30px}
 #over h2{margin:0 0 8px;font:800 22px system-ui}#over p{opacity:.8;max-width:46ch}
 #err{position:absolute;inset:0;display:none;align-items:center;justify-content:center;text-align:center;padding:30px;z-index:70;background:#0b1020}
+#hotbar{position:absolute;left:50%;bottom:14px;transform:translateX(-50%);display:flex;gap:6px;z-index:21}
+#hotbar button{width:64px;height:64px;border-radius:12px;border:2px solid rgba(255,255,255,.25);background:rgba(20,22,28,.62);color:#fff;font:700 11px system-ui;cursor:pointer;position:relative;padding:4px;overflow:hidden}
+#hotbar button.on{border-color:#3aa0ff;background:rgba(58,160,255,.35)}
+#hotbar button i{position:absolute;top:3px;left:6px;font:800 11px system-ui;opacity:.75;font-style:normal}
+#emotes{position:absolute;top:48px;left:90px;z-index:40;background:rgba(18,20,28,.95);border:1px solid rgba(255,255,255,.12);border-radius:14px;padding:8px;display:none;grid-template-columns:repeat(2,1fr);gap:6px;min-width:220px}
+#emotes button{justify-content:center}
+#speedo{position:absolute;right:16px;bottom:18px;z-index:21;background:rgba(20,22,28,.7);border-radius:12px;padding:8px 14px;font:800 20px system-ui;display:none}
+#speedo small{display:block;font:600 11px system-ui;opacity:.7}
+#tint{position:absolute;inset:0;pointer-events:none;mix-blend-mode:multiply;z-index:9;display:none}
 #toast{position:absolute;left:50%;top:60px;transform:translateX(-50%);z-index:50;background:rgba(20,22,28,.85);border-radius:10px;padding:8px 14px;font:600 13px system-ui;display:none;pointer-events:none}
 ` + GUI_CSS;
 
@@ -8589,7 +9632,7 @@ function bootPlay(data, cfg = {}) {
   const st = doc.createElement('style'); st.textContent = PLAY_CSS; doc.head.appendChild(st);
   const root = doc.createElement('div'); root.id = 'nzRoot';
   root.innerHTML = `<canvas id="nzCanvas" tabindex="0"></canvas><div id="nzUi" style="position:absolute;inset:0;pointer-events:none;z-index:10"></div>
-    <div class="hud" id="menu"><button class="hbtn" id="mBtn" title="Menu">☰</button><button class="hbtn" id="mCon" title="Developer console (F9)">F9</button></div>
+    <div class="hud" id="menu"><button class="hbtn" id="mBtn" title="Menu">☰</button><button class="hbtn" id="mCon" title="Developer console (F9)">F9</button><button class="hbtn" id="mEmo" title="Emotes (B)">☺ Emotes</button></div><div id="emotes"></div><div id="hotbar"></div><div id="speedo"><span>0</span><small>studs/s</small></div><div id="tint"></div>
     <div id="menuPanel"><button class="hbtn" id="mReset">Reset character</button><button class="hbtn" id="mMute">Sound: on</button><button class="hbtn" id="mConsole">Developer console</button><div style="font:12px system-ui;opacity:.6;padding:6px 4px 2px">WASD move, Space jump, right-drag to look, scroll to zoom</div></div>
     <div class="hud" id="lb"></div><div class="hud" id="hp"><i></i></div>
     <div id="tags"></div><div id="prompts"></div>
@@ -8634,6 +9677,7 @@ function bootPlay(data, cfg = {}) {
     let d = cam.dist; const back = M3.apply(rot, new V3(0, 0, 1));
     if (d > 1) { const hit = world.raycast(target, back.scale(d), (p) => p.p.CanCollide && p.p.Transparency < 0.6 && !(ctl && p.isDescendantOf(ctl.char))); if (hit) d = Math.max(0.6, hit.t - 0.4); }
     cam.pos = target.add(back.scale(d)); world.camYaw = cam.yaw; world.camFocus = target;
+    if (world.shake) { const k = world.shake.i * (world.shake.t / world.shake.d) * 0.35; cam.pos = cam.pos.add(new V3((Math.random() - 0.5) * k, (Math.random() - 0.5) * k, (Math.random() - 0.5) * k)); }
     if (cam.dist <= 1 && ctl) ctl.yaw = cam.yaw;
   };
 
@@ -8647,6 +9691,8 @@ function bootPlay(data, cfg = {}) {
     const k = keyName(e.code); if (['Space', 'Up', 'Down', 'Left', 'Right', 'Tab'].includes(k)) e.preventDefault();
     if (e.repeat) return;
     keys.add(k);
+    const dn = DIGITS.indexOf(k); if (dn >= 1) { const t = hotbarTools()[dn - 1]; if (t) world.equipTool(t); }
+    if (k === 'B') toggleEmotes();
     if (k === 'Space' && world.localCtl) { world.localCtl.wantJump = true; world.localCtl.holdJump = true; }
     fireInput('InputBegan', new InputObj({ key: k, type: 'Keyboard', state: 'Begin' }), false);
     for (const pr of visiblePrompts) if (pr.inst.p.KeyboardKeyCode === k && pr.nearest) startPrompt(pr);
@@ -8666,7 +9712,7 @@ function bootPlay(data, cfg = {}) {
     audio.unlock(); canvas.focus(); const [x, y] = cxy(e); lastX = e.clientX; lastY = e.clientY; world.mouseX = x; world.mouseY = y;
     if (e.pointerType === 'touch') return;
     if (e.button === 2) { rDrag = true; canvas.setPointerCapture(e.pointerId); fireInput('InputBegan', new InputObj({ type: 'MouseButton2', state: 'Begin', x, y }), false); if (world._mouse) world._mouse.signal('Button2Down').fire(); return; }
-    if (e.button === 0) { world.mouseDown = true; downAt = [e.clientX, e.clientY]; fireInput('InputBegan', new InputObj({ type: 'MouseButton1', state: 'Begin', x, y }), false); if (world._mouse) world._mouse.signal('Button1Down').fire(); }
+    if (e.button === 0) { world.mouseDown = true; downAt = [e.clientX, e.clientY]; fireInput('InputBegan', new InputObj({ type: 'MouseButton1', state: 'Begin', x, y }), false); if (world._mouse) world._mouse.signal('Button1Down').fire(); world.activateTool(true); }
   });
   canvas.addEventListener('pointermove', (e) => {
     const [x, y] = cxy(e); world.mouseX = x; world.mouseY = y;
@@ -8681,7 +9727,7 @@ function bootPlay(data, cfg = {}) {
     const [x, y] = cxy(e);
     if (e.button === 2) { rDrag = false; fireInput('InputEnded', new InputObj({ type: 'MouseButton2', state: 'End', x, y }), false); if (world._mouse) world._mouse.signal('Button2Up').fire(); return; }
     if (e.button === 0 && e.pointerType !== 'touch') {
-      world.mouseDown = false; fireInput('InputEnded', new InputObj({ type: 'MouseButton1', state: 'End', x, y }), false); if (world._mouse) world._mouse.signal('Button1Up').fire();
+      world.mouseDown = false; fireInput('InputEnded', new InputObj({ type: 'MouseButton1', state: 'End', x, y }), false); if (world._mouse) world._mouse.signal('Button1Up').fire(); world.activateTool(false);
       if (downAt && Math.hypot(e.clientX - downAt[0], e.clientY - downAt[1]) < 6) clickAt(x, y);
     }
     downAt = null;
@@ -8709,7 +9755,7 @@ function bootPlay(data, cfg = {}) {
   root.addEventListener('touchend', (e) => {
     for (const t of e.changedTouches) {
       if (t.identifier === joyId) { joyId = null; joyVec = [0, 0]; joyKnob.style.transform = ''; }
-      if (t.identifier === lookId) { lookId = null; if (downAt && Math.hypot(t.clientX - downAt[0], t.clientY - downAt[1]) < 8) { const r = canvas.getBoundingClientRect(); clickAt(t.clientX - r.left, t.clientY - r.top); world.uis.signal('TouchTap').fire($.tb([new V2(t.clientX, t.clientY)], []), false); } downAt = null; }
+      if (t.identifier === lookId) { lookId = null; if (downAt && Math.hypot(t.clientX - downAt[0], t.clientY - downAt[1]) < 8) { const r = canvas.getBoundingClientRect(); world.activateTool(true); world.activateTool(false); clickAt(t.clientX - r.left, t.clientY - r.top); world.uis.signal('TouchTap').fire($.tb([new V2(t.clientX, t.clientY)], []), false); } downAt = null; }
     }
   });
   jumpBtn.addEventListener('touchstart', (e) => { e.preventDefault(); if (world.localCtl) { world.localCtl.wantJump = true; world.localCtl.holdJump = true; } });
@@ -8859,6 +9905,36 @@ function bootPlay(data, cfg = {}) {
   post({ type: 'nemzz:hello' });
   setTimeout(() => start(cfg.user ? { user: cfg.user } : null), cfg.studioTest ? 50 : 1500);
 
+  // ---- hotbar (tools) and emotes ----
+  const hotbar = $id('hotbar'); let hbKey = '';
+  const hotbarTools = () => { const lp = world.localPlayer; const bp = lp && lp.find('Backpack'); const out = bp ? bp.children.filter((c) => c.ClassName === 'Tool') : []; const ctl = world.localCtl; if (ctl && ctl.tool && !out.includes(ctl.tool.inst)) out.push(ctl.tool.inst); return (world._hbOrder = (world._hbOrder || []).filter((t) => out.includes(t) && !t.destroyed).concat(out.filter((t) => !(world._hbOrder || []).includes(t)))).slice(0, 9); };
+  const updateHotbar = () => {
+    const list = hotbarTools(); const eq = world.localCtl && world.localCtl.tool ? world.localCtl.tool.inst : null;
+    const key = list.map((t) => t.uid + t.Name + (t === eq)).join('|'); if (key === hbKey) return; hbKey = key;
+    hotbar.textContent = '';
+    list.forEach((t, i) => { const b = doc.createElement('button'); if (t === eq) b.className = 'on'; b.title = t.p.ToolTip || t.Name; const n = doc.createElement('i'); n.textContent = String(i + 1); b.appendChild(n); b.appendChild(doc.createTextNode(t.Name.slice(0, 14))); b.onclick = (e) => { e.stopPropagation(); world.equipTool(t); }; hotbar.appendChild(b); });
+  };
+  const emoBox = $id('emotes');
+  for (const n of EMOTES) { const b = doc.createElement('button'); b.className = 'hbtn'; b.textContent = n[0].toUpperCase() + n.slice(1).replace(/(\d)/, ' $1'); b.onclick = () => { world.playEmote(world.localCtl, n); emoBox.style.display = 'none'; }; emoBox.appendChild(b); }
+  const toggleEmotes = () => { emoBox.style.display = emoBox.style.display === 'grid' ? 'none' : 'grid'; };
+  $id('mEmo').onclick = toggleEmotes;
+  // ---- screen effects (blur, color correction, bloom) ----
+  const tintEl = $id('tint'); let fxKey = '';
+  const updateScreenFx = () => {
+    let blur = 0, br = 1, co = 1, sa = 1, tint = null;
+    const fxs = world.S.Lighting.children.concat(world.S.Camera.children);
+    for (const e of fxs) {
+      if (!e.p || e.p.Enabled === false) continue;
+      if (e.ClassName === 'BlurEffect') blur += Math.max(0, e.p.Size) * 0.35;
+      else if (e.ClassName === 'ColorCorrectionEffect') { br += e.p.Brightness; co += e.p.Contrast; sa += e.p.Saturation; if (e.p.TintColor.hex() !== '#ffffff') tint = e.p.TintColor.css(1); }
+      else if (e.ClassName === 'BloomEffect') { br += e.p.Intensity * 0.06; sa += e.p.Intensity * 0.08; }
+    }
+    const f = (blur ? `blur(${blur.toFixed(1)}px) ` : '') + (br !== 1 ? `brightness(${Math.max(0, br).toFixed(2)}) ` : '') + (co !== 1 ? `contrast(${Math.max(0, co).toFixed(2)}) ` : '') + (sa !== 1 ? `saturate(${Math.max(0, sa).toFixed(2)})` : '');
+    const key = f + '|' + tint; if (key === fxKey) return; fxKey = key;
+    canvas.style.filter = f.trim(); tintEl.style.display = tint ? 'block' : 'none'; if (tint) tintEl.style.background = tint;
+  };
+  const speedo = $id('speedo');
+
   // ---- main loop ----
   let last = performance.now(), acc = 0; const STEP = 1 / 60;
   function resize() { const dpr = Math.min(2, window.devicePixelRatio || 1); const w = Math.max(1, Math.round(canvas.clientWidth * dpr)), h = Math.max(1, Math.round(canvas.clientHeight * dpr)); if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; } world.viewW = canvas.clientWidth; world.viewH = canvas.clientHeight; }
@@ -8875,6 +9951,8 @@ function bootPlay(data, cfg = {}) {
         if (!world.typing) { if (keys.has('W') || keys.has('Up')) f += 1; if (keys.has('S') || keys.has('Down')) f -= 1; if (keys.has('D')) r += 1; if (keys.has('A')) r -= 1; }
         if (keys.has('Left') && !world.typing) cam.yaw += dt * 2.2; if (keys.has('Right') && !world.typing) cam.yaw -= dt * 2.2;
         f -= joyVec[1]; r += joyVec[0];
+        ctl.rawF = Math.max(-1, Math.min(1, f)); ctl.rawR = Math.max(-1, Math.min(1, r));
+        if (ctl.moving && ctl.anim2) for (const t of ctl.anim2.tracks) if (t.emote && t.playing) t.stop(0.2);
         const fw = new V3(-Math.sin(cam.yaw), 0, -Math.cos(cam.yaw)), rt = new V3(Math.cos(cam.yaw), 0, -Math.sin(cam.yaw));
         let mv = fw.scale(f).add(rt.scale(r)); if (mv.len() > 1) mv = mv.unit();
         ctl.input = ctl.dead ? V3.ZERO : mv;
@@ -8888,7 +9966,10 @@ function bootPlay(data, cfg = {}) {
       world.sched.tick(world.time);
       world.stepTweens(dt); world.stepParticles(dt);
       world.netTick(dt);
-      updatePrompts(dt); updateHud();
+      updatePrompts(dt); updateHud(); updateHotbar(); updateScreenFx();
+      for (const c of world.ctls.values()) if (c.npc && !c.dead) world.posCharacter(c, dt);
+      const lc = world.localCtl; const vs = lc && lc.seat && lc.seat.ClassName === 'VehicleSeat' ? lc.seat : null;
+      speedo.style.display = vs && vs.p.HeadsUpDisplay ? 'block' : 'none'; if (vs) speedo.firstChild.textContent = String(Math.round(Math.abs(vs._spd || 0)));
       world.run.signal('RenderStepped').fire(dt); world.run.signal('PreRender').fire(dt);
       updateCamera();
       gui.sync(); gui.frame((v) => renderer.project(v), cam.pos);
@@ -9167,7 +10248,7 @@ function createEditor(host, data, cb = {}) {
       const parts = partsIn(inst); const b = boundsOf(parts);
       if (b) { const at = ed.insertPoint(b.size); const delta = new V3(at.x - b.center.x, at.y - b.center.y, at.z - b.center.z); for (const p of parts) p.p.Position = p.p.Position.add(delta); }
     }
-    inst.setParent(parent || S().Workspace); ed.select([inst]); if (cb.onTree) cb.onTree();
+    inst.setParent(parent || S().Workspace); resolveRefs(inst, S().Workspace.parent); ed.select([inst]); if (cb.onTree) cb.onTree();
     return inst;
   };
   const removable = (i) => !i.service && i.ClassName !== 'Camera';
@@ -9248,6 +10329,7 @@ const NZE = {
   createEditor, bootPlay, CLS, propsOf, eventsOf, CREATABLE, ENUM_DEF, BRICK, isA,
   serialize, deserialize, makeDataModel, serializeDataModel, countNodes,
   types: { V3, V2, C3, UD2, UD, CF, M3 }, Inst, isPart,
+  resolveRefs, rigPreview, dummyNode, accessoryFromParts, builtinAnim, ACC_ATTACH, BUILTIN_ANIMS, EMOTES, compileAnim, RIGS,
   createAvatarView, clothingTemplate, templateGuide, sanitizeLook, FACE_KEYS, ACC_PRESETS, drawFaceKey, CLOTH_W, CLOTH_H, LOOK_DEFAULT,
 };
 if (typeof window !== 'undefined') window.NZE = NZE;
