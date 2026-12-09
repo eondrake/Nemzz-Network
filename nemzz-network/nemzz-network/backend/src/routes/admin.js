@@ -292,6 +292,8 @@ router.post('/reports/:id/resolve', ah(async (req, res) => {
       if (m && io) io.to('chat:' + m.slug).emit('room:message_deleted', { id: r.target_id, room: m.slug });
     } else if (r.target_type === 'message') {
       await db.query('UPDATE messages SET deleted_at = NOW() WHERE id = $1', [r.target_id]);
+    } else if (r.target_type === 'item') {
+      await db.query('UPDATE avatar_items SET enabled = FALSE WHERE id = $1', [r.target_id]);
     } else if (r.target_type === 'review') {
       const gm = String(r.snapshot || '').match(/^\[game (\d+)\]/);
       if (gm) await db.query('DELETE FROM game_reviews WHERE user_id = $1 AND game_id = $2', [r.target_id, Number(gm[1])]);

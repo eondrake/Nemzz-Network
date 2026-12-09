@@ -9,7 +9,7 @@ const router = express.Router();
 const REASONS = ['spam', 'harassment', 'hate', 'inappropriate', 'cheating', 'impersonation', 'broken', 'other'];
 
 router.post('/', requireAuth, rateLimit({ name: 'report', max: 15, windowMs: 60 * 60_000 }), ah(async (req, res) => {
-  const targetType = oneOf(req.body.targetType, ['user', 'message', 'room_message', 'game', 'review'], 'Report type');
+  const targetType = oneOf(req.body.targetType, ['user', 'message', 'room_message', 'game', 'review', 'item'], 'Report type');
   if (!targetType) throw bad('Report type is required.');
   const targetId = int(req.body.targetId, { name: 'Target', min: 1, required: true });
   const reason = oneOf(req.body.reason, REASONS, 'Reason') || 'other';
@@ -35,6 +35,10 @@ router.post('/', requireAuth, rateLimit({ name: 'report', max: 15, windowMs: 60 
     const g = await db.one('SELECT id, title FROM games WHERE id = $1', [targetId]);
     if (!g) throw notFound('Game not found.');
     snapshot = g.title;
+  } else if (targetType === 'item') {
+    const it = await db.one('SELECT id, name, creator_id, image_url FROM avatar_items WHERE id = $1', [targetId]);
+    if (!it) throw notFound('Item not found.');
+    targetUserId = it.creator_id; snapshot = `[item] ${it.name}${it.image_url ? ' ' + it.image_url : ''}`;
   } else if (targetType === 'review') {
     // targetId = reviewer's user id; details should name the game
     const gameId = int(req.body.gameId, { name: 'Game', min: 1, required: true });

@@ -912,7 +912,7 @@ const LOGO = `<svg viewBox="0 0 64 64" aria-hidden="true"><defs><linearGradient 
   <path d="M21 44V20l22 24V20" fill="none" stroke="url(#lg1)" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
 function navItems() {
   const main = [['Home', 'house', '/'], ['Discover', 'compass', '/discover'], ['Games', 'gamepad-2', '/games'], ['Categories', 'layout-grid', '/categories'],
-    ['Multiplayer', 'swords', '/multiplayer'], ['Community', 'messages-square', '/community'], ['Nemzz Studio', 'pencil-ruler', '/studio']];
+    ['Multiplayer', 'swords', '/multiplayer'], ['Community', 'messages-square', '/community'], ['Avatar', 'shirt', '/avatar'], ['Catalog', 'shopping-bag', '/catalog'], ['Nemzz Studio', 'pencil-ruler', '/studio']];
   const social = [['Friends', 'users', '/friends', 'friends'], ['Messages', 'message-circle', '/messages', 'msgs'], ['Notifications', 'bell', '/notifications', 'notifs'],
     ['Profile', 'circle-user-round', '/profile'], ['My games', 'upload', '/creator'], ['Settings', 'settings', '/settings']];
   if (isStaff()) social.push(['Admin', 'shield', '/admin']);
@@ -1577,8 +1577,9 @@ async function pagePlay(m, q, tok) {
     const msg = e.data;
     if (!msg || typeof msg !== 'object' || typeof msg.type !== 'string' || !msg.type.startsWith('nemzz:')) return;
     if (msg.type === 'nemzz:hello') {
+      const look = studio && state.me ? await myLook() : null;
       post({ type: 'nemzz:init', version: 1, game: { id: g.id, slug: g.slug, title: g.title, multiplayer: g.supportsMultiplayer },
-        user: state.me ? { id: state.me.id, username: state.me.username, displayName: state.me.displayName } : null,
+        user: state.me ? { id: state.me.id, username: state.me.username, displayName: state.me.displayName, look } : null,
         room: roomForGame(currentRoom), connected: !!(socket && socket.connected) });
     } else if (msg.type === 'nemzz:send') {
       if (!currentRoom) return post({ type: 'nemzz:error', error: 'not_in_room', requestId: msg.requestId });
@@ -1586,6 +1587,8 @@ async function pagePlay(m, q, tok) {
       if (msg.requestId) post({ type: 'nemzz:ack', requestId: msg.requestId, ok: !!(r && r.ok), error: r && r.error });
     } else if (msg.type === 'nemzz:getRoom') {
       post({ type: 'nemzz:room', room: roomForGame(currentRoom) });
+    } else if (msg.type === 'nemzz:img' && studio) { // clothing images for avatars in the game
+      try { post({ type: 'nemzz:imgr', requestId: msg.requestId, dataUrl: await mediaDataUrl(msg.url) }); } catch (_) { post({ type: 'nemzz:imgr', requestId: msg.requestId, dataUrl: null }); }
     } else if (msg.type === 'nemzz:ds' && studio) { // DataStoreService: each player reads and writes only their own saves
       const reply = (ok, value, error) => post({ type: 'nemzz:dsr', requestId: msg.requestId, ok, value, error });
       if (!state.me) return reply(false, null, 'Log in to save your progress in this game.');
@@ -2464,6 +2467,7 @@ async function pageProfile(m, _q, tok) {
             <div class="grow"><div class="small">${actText[a.kind]} <b>${esc(a.game.title)}</b> ${a.rating ? stars(a.rating) : ''}</div><div class="tiny dim">${timeAgo(a.at)}</div></div></a>`).join('')}</div>` : '<p class="muted small">No activity yet.</p>'}</div>
         </div>
         <div class="stack" style="gap:22px">
+          <div class="panel"><div class="between" style="margin-bottom:10px"><h2>Avatar</h2>${self ? `<a class="small" style="color:var(--accent-hi)" href="#/avatar">Edit</a>` : ''}</div><div id="pAvatarBox"><div class="skel" style="aspect-ratio:1;border-radius:16px"></div></div></div>
           ${p.badges.length ? `<div class="panel"><h2 style="margin-bottom:12px">Badges</h2><div class="row wrap">${p.badges.map((b) => `<span class="tag ${b.id === 'admin' ? 'warn' : b.id === 'verified' ? 'ok' : 'blue'}">${ic({ admin: 'shield', moderator: 'shield-half', verified: 'badge-check', early: 'sparkles' }[b.id] || 'award')}${esc(b.name)}</span>`).join('')}</div></div>` : ''}
           <div class="panel"><h2 style="margin-bottom:12px">Achievements</h2><div class="stack" style="gap:8px">${p.achievements.map((a) => `
             <div class="ach ${a.unlocked ? 'unlocked' : ''}"><span class="ic">${ic(a.unlocked ? 'trophy' : 'lock')}</span><div class="grow"><b class="small">${esc(a.name)}</b><div class="tiny muted">${esc(a.description)}</div>
@@ -2473,6 +2477,7 @@ async function pageProfile(m, _q, tok) {
       </div>`);
   }
 
+  mountProfileAvatar(p, tok);
   const reload = () => router();
   const act = (id, fn) => { const b = $('#' + id); if (b) b.onclick = async () => { b.disabled = true; try { await fn(); reload(); } catch (e) { toastErr(e); b.disabled = false; } }; };
   act('pAdd', async () => { const r = await api('/api/friends/requests', { method: 'POST', body: { userId: p.id } }); toast(r.status === 'accepted' ? 'You are now friends!' : 'Friend request sent.', 'ok'); refreshFriends(); });
@@ -3028,6 +3033,7 @@ const ROUTES = [
   [/^\/login$/, pageLogin], [/^\/register$/, pageRegister], [/^\/forgot$/, pageForgot], [/^\/reset-password$/, pageReset], [/^\/verify$/, pageVerify],
   [/^\/search$/, pageSearch], [/^\/setup$/, pageSetup], [/^\/creator$/, needAuth(pageCreator)],
   [/^\/studio$/, needAuth(pageStudioHome)], [/^\/studio\/(\d+)$/, needAuth(pageStudio)],
+  [/^\/avatar$/, needAuth(pageAvatar)], [/^\/catalog(?:\/item\/(\d+))?$/, pageCatalog], [/^\/catalog\/create$/, needAuth(pageCatalogCreate)],
 ];
 async function router() {
   page.cleanup.forEach((fn) => { try { fn(); } catch (_) { /* ignore */ } });
@@ -4369,7 +4375,9 @@ async function pageStudio(m, _q, tok) {
 
   // ---------------- play test ----------------
   const memStore = new Map();
-  function startTest() {
+  async function startTest() {
+    if (testing) return;
+    const look = await myLook();
     if (testing) return;
     flushEditors(); activate(null);
     const bad = allScripts().map((s) => [s, NZE.parseLua(s.p.Source)]).filter(([, r]) => r);
@@ -4379,7 +4387,7 @@ async function pageStudio(m, _q, tok) {
     stage.appendChild(wrap);
     const frame = $('iframe', wrap);
     testing = { wrap, frame };
-    frame.srcdoc = studioDoc(ed.serialize(), { studioTest: true, user: { id: state.me.id, username: state.me.username, displayName: state.me.displayName } });
+    frame.srcdoc = studioDoc(ed.serialize(), { studioTest: true, user: { id: state.me.id, username: state.me.username, displayName: state.me.displayName, look } });
     frame.addEventListener('load', () => { try { frame.focus(); } catch (_) { /* ignore */ } });
     $('#sxStopT', wrap).onclick = stopTest;
     ed.active = false; addLog('info', 'Play test started. Press Stop (or Shift+F5) to go back to editing. Changes made while playing are not kept.');
@@ -4395,7 +4403,8 @@ async function pageStudio(m, _q, tok) {
     const msg = e.data; if (!msg || typeof msg !== 'object') return;
     const post = (m2) => { try { testing.frame.contentWindow.postMessage(m2, '*'); } catch (_) { /* gone */ } };
     if (msg.type === 'nemzz:log') addLog(['print', 'info'].includes(msg.kind) ? '' : msg.kind, String(msg.text || '').slice(0, 2000));
-    else if (msg.type === 'nemzz:hello') post({ type: 'nemzz:init', version: 1, user: { id: state.me.id, username: state.me.username, displayName: state.me.displayName }, room: null, connected: true });
+    else if (msg.type === 'nemzz:hello') post({ type: 'nemzz:init', version: 1, user: { id: state.me.id, username: state.me.username, displayName: state.me.displayName, look: MY_LOOK }, room: null, connected: true });
+    else if (msg.type === 'nemzz:img') { mediaDataUrl(msg.url).then((d) => post({ type: 'nemzz:imgr', requestId: msg.requestId, dataUrl: d })).catch(() => post({ type: 'nemzz:imgr', requestId: msg.requestId, dataUrl: null })); }
     else if (msg.type === 'nemzz:ds') {
       const k = String(msg.store) + '/' + String(msg.key); let value = null;
       if (msg.op === 'set') memStore.set(k, msg.value); else if (msg.op === 'remove') { value = memStore.get(k) ?? null; memStore.delete(k); } else value = memStore.get(k) ?? null;
@@ -4541,6 +4550,413 @@ task.wait(1)</pre>
   const tick = (now) => { if (!alive(tok)) return; if (explorerDirty) renderExplorer(); if (propsDirty && now - lastProps > 90) { lastProps = now; renderProps(); } requestAnimationFrame(tick); };
   requestAnimationFrame(tick);
   if (window.innerWidth < 900) addLog('warn', 'Nemzz Studio works best on a computer with a mouse and keyboard.');
+}
+
+// =====================================================================
+// AVATAR, CATALOG & UGC CLOTHING
+// =====================================================================
+const AV_CSS = `
+.av-layout{display:grid;grid-template-columns:minmax(280px,420px) 1fr;gap:22px;align-items:start}
+@media (max-width:900px){.av-layout{grid-template-columns:1fr}}
+.av-stage{position:relative;aspect-ratio:1/1.05;border-radius:22px;overflow:hidden;border:1px solid var(--line);background:linear-gradient(180deg,#8fbef0,#cfe3f7)}
+.av-tabs{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:14px}
+.av-tabs button{border:1px solid var(--line);background:var(--night-2);color:var(--text);border-radius:999px;padding:7px 14px;font-weight:700;cursor:pointer}
+.av-tabs button.on{background:var(--accent);border-color:var(--accent)}
+.av-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(112px,1fr));gap:10px}
+.av-item{position:relative;border:2px solid var(--line);background:var(--night-2);border-radius:16px;padding:6px;cursor:pointer;text-align:center;color:var(--text);font:600 12px var(--font)}
+.av-item:hover{border-color:var(--accent-hi)}.av-item.on{border-color:var(--ok);box-shadow:0 0 0 3px rgba(61,220,151,.18)}
+.av-item .im{aspect-ratio:1;border-radius:11px;background:#1d1940 center/cover no-repeat;display:grid;place-items:center;margin-bottom:6px;color:var(--dim)}
+.av-item .nm{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.av-badge{position:absolute;top:10px;left:10px;font:800 10px var(--font);letter-spacing:.06em;padding:3px 7px;border-radius:6px;background:linear-gradient(135deg,#ffcf3f,#ff8a00);color:#2b1600}
+.av-check{position:absolute;top:10px;right:10px;width:22px;height:22px;border-radius:50%;background:var(--ok);display:grid;place-items:center;color:#06281a}
+.av-check svg{width:14px;height:14px}
+.av-parts{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:14px}
+.av-parts button{border:2px solid var(--line);border-radius:12px;padding:8px;background:var(--night-2);color:var(--text);cursor:pointer;display:flex;align-items:center;gap:8px;font-weight:700}
+.av-parts button.on{border-color:var(--accent-hi)}.av-parts i.sw{width:20px;height:20px;border-radius:6px;border:1px solid rgba(255,255,255,.25);flex:none}
+.av-sw{display:grid;grid-template-columns:repeat(auto-fill,minmax(30px,1fr));gap:6px}
+.av-sw button{aspect-ratio:1;border-radius:8px;border:2px solid rgba(255,255,255,.15);cursor:pointer}.av-sw button:hover{transform:scale(1.1)}
+.cat-card{border:1px solid var(--line);background:var(--night-2);border-radius:18px;overflow:hidden;cursor:pointer;position:relative;color:var(--text);text-align:left}
+.cat-card:hover{border-color:var(--accent)}
+.cat-card .im{aspect-ratio:1;background:linear-gradient(180deg,#2a2150,#1a1438) center/contain no-repeat;display:grid;place-items:center;color:var(--dim)}
+.cat-card .bd{padding:10px 12px}
+.cat-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:14px}
+.uc-wrap{display:grid;grid-template-columns:1fr 320px;gap:20px;align-items:start}
+@media (max-width:1000px){.uc-wrap{grid-template-columns:1fr}}
+.uc-canvas{position:relative;width:100%;border-radius:14px;overflow:hidden;border:1px solid var(--line);background:repeating-conic-gradient(#d9d9e3 0% 25%,#fff 0% 50%) 0 0/20px 20px;touch-action:none}
+.uc-canvas canvas{position:absolute;inset:0;width:100%;height:100%}
+.uc-canvas canvas.guide{pointer-events:none}
+.uc-tools{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-bottom:10px}
+.uc-tools .btn.on{border-color:var(--accent);background:rgba(139,92,246,.25)}
+`;
+function avCss() { if (!document.getElementById('avCss')) { const s = document.createElement('style'); s.id = 'avCss'; s.textContent = AV_CSS; document.head.appendChild(s); } }
+
+let MY_LOOK = null;
+async function myLook(force) {
+  if (!state.me) return null;
+  if (MY_LOOK && !force) return MY_LOOK;
+  try { MY_LOOK = (await api('/api/avatar/me')).look; } catch (_) { MY_LOOK = null; }
+  return MY_LOOK;
+}
+const MEDIA_IMG = new Map();
+function loadMediaImage(u) {
+  if (MEDIA_IMG.has(u)) return MEDIA_IMG.get(u);
+  const p = (async () => {
+    let src = u;
+    if (!String(u).startsWith('data:image/')) { const r = await fetch(mediaUrl(u)); if (!r.ok) throw new Error('image'); src = URL.createObjectURL(await r.blob()); }
+    return new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = src; });
+  })();
+  MEDIA_IMG.set(u, p); p.catch(() => MEDIA_IMG.delete(u)); return p;
+}
+// Game frames have no network access, so the page fetches clothing images for them.
+async function mediaDataUrl(u) {
+  if (!/^\/api\/media\/\d+$/.test(String(u))) throw new Error('bad image');
+  const r = await fetch(mediaUrl(u)); if (!r.ok) throw new Error('image');
+  const b = await r.blob(); if (!/^image\/(png|jpeg|webp|gif)$/.test(b.type) || b.size > 3e6) throw new Error('bad image');
+  return new Promise((res) => { const fr = new FileReader(); fr.onload = () => res(fr.result); fr.readAsDataURL(b); });
+}
+const PLAIN_LOOK = { colors: { head: '#d6d6de', torso: '#b9b9c6', leftArm: '#d6d6de', rightArm: '#d6d6de', leftLeg: '#9d9dab', rightLeg: '#9d9dab' }, face: 'smile', shirt: null, tshirt: null, pants: null, accessories: [] };
+const lookWithItem = (base, it) => {
+  const l = JSON.parse(JSON.stringify(base || PLAIN_LOOK));
+  if (['shirt', 'tshirt', 'pants'].includes(it.type)) l[it.type] = it.imageUrl;
+  else if (it.type === 'face') l.face = it.data.face;
+  else l.accessories = [{ preset: it.data.preset, colors: it.data.colors || [] }];
+  return l;
+};
+// One hidden 3D view renders catalog thumbnails, one at a time.
+let THUMB_VIEW = null; let THUMB_Q = Promise.resolve(); const THUMBS = new Map();
+function faceThumb(key) {
+  const NZE = getEngine(); const c = document.createElement('canvas'); c.width = 200; c.height = 200; const g = c.getContext('2d');
+  g.fillStyle = '#f5cd30'; g.fillRect(20, 40, 160, 120); NZE.drawFaceKey(g, key, 20, 60, 160, 80); return c.toDataURL();
+}
+function itemThumb(it) {
+  if (THUMBS.has(it.id)) return Promise.resolve(THUMBS.get(it.id));
+  if (it.type === 'face') { const u = faceThumb(it.data.face); THUMBS.set(it.id, u); return Promise.resolve(u); }
+  const job = THUMB_Q.then(async () => {
+    const NZE = getEngine();
+    if (!THUMB_VIEW || !document.body.contains(THUMB_VIEW.host)) {
+      const host = document.createElement('div'); host.style.cssText = 'position:fixed;left:-10000px;top:0;width:320px;height:320px'; document.body.appendChild(host);
+      THUMB_VIEW = { host, view: NZE.createAvatarView(host, PLAIN_LOOK, { loadImage: loadMediaImage, still: true, manual: true }) };
+    }
+    if (!THUMB_VIEW.view) return '';
+    await THUMB_VIEW.view.setLook(lookWithItem(PLAIN_LOOK, it));
+    const u = THUMB_VIEW.view.snapshot(260, 260); THUMBS.set(it.id, u); return u;
+  });
+  THUMB_Q = job.catch(() => {}); return job;
+}
+function fillThumbs(root) {
+  $$('[data-thumb]', root).forEach((el) => {
+    const it = JSON.parse(el.dataset.thumb); el.removeAttribute('data-thumb');
+    itemThumb(it).then((u) => { if (u) { el.style.backgroundImage = `url("${u}")`; el.innerHTML = ''; } }).catch(() => {});
+  });
+}
+const itemMini = (it) => esc(JSON.stringify({ id: it.id, type: it.type, imageUrl: it.imageUrl, data: it.data }));
+const TYPE_LABEL = { shirt: 'Shirt', tshirt: 'T-Shirt', pants: 'Pants', hat: 'Hat', accessory: 'Accessory', face: 'Face' };
+
+// =====================================================================
+// AVATAR EDITOR (#/avatar)
+// =====================================================================
+async function pageAvatar(_m, q, tok) {
+  avCss();
+  view(`<div class="page-head"><div><h1>Avatar</h1><p>Make your character look the way you want. It’s how other players see you in Nemzz Studio games.</p></div></div><div class="skel" style="height:420px;border-radius:22px"></div>`);
+  const [me, inv] = await Promise.all([api('/api/avatar/me'), api('/api/avatar/inventory')]);
+  if (!alive(tok)) return;
+  const NZE = getEngine();
+  let av = me.avatar; let tab = q.get('tab') || 'body'; let part = 'torso'; let dirty = false;
+  const items = inv.items; const byId = new Map(items.map((i) => [i.id, i]));
+  view(`<div class="page-head"><div><h1>Avatar</h1><p>Make your character look the way you want. It’s how other players see you in Nemzz Studio games.</p></div>
+      <div class="row wrap" style="gap:8px"><a class="btn" href="#/catalog">${ic('shopping-bag')}Catalog</a><a class="btn" href="#/catalog/create">${ic('paintbrush')}Make clothes</a><button class="btn primary" id="avSave">${ic('save')}Save avatar</button></div></div>
+    <div class="av-layout">
+      <div class="stack" style="gap:12px"><div class="av-stage" id="avStage"></div>
+        <div class="row wrap" style="gap:8px"><button class="btn sm" id="avPfp">${ic('circle-user-round')}Use as profile picture</button><button class="btn sm ghost" id="avReset">${ic('rotate-ccw')}Reset colors</button></div>
+        <p class="tiny muted">Drag to turn your character. Scroll to zoom.</p></div>
+      <div class="panel"><div class="av-tabs" id="avTabs"></div><div id="avBody"></div></div>
+    </div>`);
+  const look = () => {
+    const l = JSON.parse(JSON.stringify(NZE.LOOK_DEFAULT)); l.colors = Object.assign({}, av.colors);
+    const f = av.face && byId.get(av.face); l.face = f ? f.data.face : 'smile';
+    for (const k of ['shirt', 'tshirt', 'pants']) { const i = av[k] && byId.get(av[k]); l[k] = i ? i.imageUrl : null; }
+    l.accessories = av.accessories.map((id) => byId.get(id)).filter(Boolean).map((i) => ({ preset: i.data.preset, colors: i.data.colors }));
+    return l;
+  };
+  const viewer = NZE.createAvatarView($('#avStage'), look(), { loadImage: loadMediaImage });
+  onCleanup(() => viewer && viewer.destroy());
+  const changed = () => { dirty = true; if (viewer) viewer.setLook(look()); };
+  const TABS = [['body', 'palette', 'Body'], ['face', 'smile', 'Faces'], ['shirt', 'shirt', 'Shirts'], ['tshirt', 'shirt', 'T-Shirts'], ['pants', 'columns-2', 'Pants'], ['acc', 'crown', 'Hats & more']];
+  const SKIN = ['#ffcc99', '#f5cd30', '#e0ac69', '#c68642', '#8d5524', '#5c3a21', '#f2f3f3', '#a3a2a5'];
+  const PARTS = [['head', 'Head'], ['torso', 'Torso'], ['leftArm', 'Left arm'], ['rightArm', 'Right arm'], ['leftLeg', 'Left leg'], ['rightLeg', 'Right leg']];
+  function render() {
+    $('#avTabs').innerHTML = TABS.map(([k, i, l]) => `<button class="${k === tab ? 'on' : ''}" data-tab="${k}">${ic(i)} ${esc(l)}</button>`).join('');
+    let h = '';
+    if (tab === 'body') {
+      h = `<div class="av-parts">${PARTS.map(([k, l]) => `<button class="${k === part ? 'on' : ''}" data-part="${k}"><i class="sw" style="background:${esc(av.colors[k])}"></i>${esc(l)}</button>`).join('')}</div>
+        <div class="small muted" style="margin-bottom:8px">Skin tone (head, arms)</div><div class="av-sw" style="margin-bottom:16px">${SKIN.map((c) => `<button style="background:${c}" data-skin="${c}" title="${c}"></button>`).join('')}</div>
+        <div class="small muted" style="margin-bottom:8px">Color for: <b>${esc(PARTS.find((p) => p[0] === part)[1])}</b></div>
+        <div class="av-sw">${Object.entries(NZE.BRICK).map(([n, c]) => `<button style="background:${c}" data-col="${c}" title="${esc(n)}"></button>`).join('')}</div>
+        <label class="row small" style="gap:10px;margin-top:12px">Custom <input type="color" id="avCustom" value="${esc(av.colors[part])}"></label>`;
+    } else {
+      const want = tab === 'acc' ? ['hat', 'accessory'] : [tab];
+      const list = items.filter((i) => want.includes(i.type));
+      const isOn = (i) => tab === 'acc' ? av.accessories.includes(i.id) : av[tab] === i.id;
+      h = `<div class="av-grid">${tab !== 'acc' && tab !== 'face' ? `<button class="av-item ${!av[tab] ? 'on' : ''}" data-none="1"><div class="im">${ic('ban')}</div><span class="nm">None</span></button>` : ''}
+        ${list.map((i) => `<button class="av-item ${isOn(i) ? 'on' : ''}" data-item="${i.id}" title="${esc(i.name)}">${i.limited ? `<span class="av-badge">#${i.serial || '?'}</span>` : ''}${isOn(i) ? `<span class="av-check">${ic('check')}</span>` : ''}<div class="im" data-thumb="${itemMini(i)}">${ic('loader')}</div><span class="nm">${esc(i.name)}</span></button>`).join('')}</div>
+        ${!list.length ? `<p class="muted small" style="margin-top:10px">You don’t have any yet.</p>` : ''}
+        ${tab === 'acc' ? '<p class="tiny muted" style="margin-top:10px">Wear up to 4 hats and accessories.</p>' : ''}
+        <div class="row wrap" style="gap:8px;margin-top:14px"><a class="btn sm" href="#/catalog?type=${tab === 'acc' ? 'accessories' : tab}">${ic('shopping-bag')}Get more</a>${['shirt', 'tshirt', 'pants'].includes(tab) ? `<a class="btn sm" href="#/catalog/create?type=${tab}">${ic('paintbrush')}Make your own</a>` : ''}</div>`;
+    }
+    $('#avBody').innerHTML = h; icons(); fillThumbs($('#avBody'));
+  }
+  $('#avTabs').onclick = (e) => { const b = e.target.closest('[data-tab]'); if (b) { tab = b.dataset.tab; render(); } };
+  $('#avBody').onclick = (e) => {
+    const t = e.target.closest('button'); if (!t) return;
+    if (t.dataset.part) { part = t.dataset.part; render(); return; }
+    if (t.dataset.skin) { for (const k of ['head', 'leftArm', 'rightArm']) av.colors[k] = t.dataset.skin; changed(); render(); return; }
+    if (t.dataset.col) { av.colors[part] = t.dataset.col; changed(); render(); return; }
+    if (t.dataset.none) { av[tab] = null; changed(); render(); return; }
+    if (t.dataset.item) {
+      const id = +t.dataset.item;
+      if (tab === 'acc') { if (av.accessories.includes(id)) av.accessories = av.accessories.filter((x) => x !== id); else { if (av.accessories.length >= 4) return toast('You can wear up to 4 accessories. Take one off first.', 'err'); av.accessories.push(id); } }
+      else av[tab] = id;
+      changed(); render();
+    }
+  };
+  $('#avBody').oninput = (e) => { if (e.target.id === 'avCustom') { av.colors[part] = e.target.value; changed(); $$('[data-part="' + part + '"] i', $('#avBody')).forEach((x) => { x.style.background = e.target.value; }); } };
+  $('#avReset').onclick = () => { av.colors = Object.assign({}, NZE.LOOK_DEFAULT.colors); changed(); render(); };
+  const save = async (asPfp) => {
+    const b = $('#avSave'); b.disabled = true;
+    try {
+      let thumbUrl;
+      if (viewer) { const shot = viewer.snapshot(420, 420); const up = await api('/api/media', { method: 'POST', body: { dataUrl: shot } }); thumbUrl = up.url; }
+      const r = await api('/api/avatar/me', { method: 'PUT', body: { avatar: av, thumbUrl } });
+      av = r.avatar; MY_LOOK = r.look; dirty = false;
+      if (asPfp && thumbUrl) { await api('/api/users/me/profile', { method: 'PATCH', body: { avatarUrl: thumbUrl } }); await loadMe(); renderShell(); markActiveNav(); }
+      toast(asPfp ? 'Avatar saved and set as your profile picture.' : 'Avatar saved.', 'ok');
+    } catch (e) { toastErr(e); } finally { b.disabled = false; }
+  };
+  $('#avSave').onclick = () => save(false);
+  $('#avPfp').onclick = () => save(true);
+  const leaving = (e) => { if (dirty) { e.preventDefault(); e.returnValue = ''; } };
+  window.addEventListener('beforeunload', leaving); onCleanup(() => { window.removeEventListener('beforeunload', leaving); if (dirty) toast('Your avatar changes weren’t saved.', 'info'); });
+  render();
+}
+
+// =====================================================================
+// CATALOG (#/catalog)
+// =====================================================================
+function catCard(it) {
+  const left = it.limited ? (it.remaining > 0 ? `${fmtNum(it.remaining)} of ${fmtNum(it.stock)} left` : 'Sold out') : '';
+  return `<button class="cat-card" data-open="${it.id}">${it.limited ? '<span class="av-badge">LIMITED</span>' : ''}${it.owned ? `<span class="av-check">${ic('check')}</span>` : ''}
+    <div class="im" data-thumb="${itemMini(it)}">${ic('loader')}</div>
+    <div class="bd"><b class="small" style="display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(it.name)}</b>
+    <div class="tiny muted" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${it.creator ? 'by @' + esc(it.creator.username) : 'by Nemzz'} · ${esc(TYPE_LABEL[it.type])}</div>
+    <div class="tiny" style="margin-top:4px;color:${it.limited ? (it.remaining > 0 ? 'var(--warn)' : 'var(--bad)') : 'var(--ok)'};font-weight:700">${it.limited ? esc(left) : 'Free'}</div></div></button>`;
+}
+async function pageCatalog(m, q, tok) {
+  avCss();
+  const type = q.get('type') || ''; const sort = q.get('sort') || 'new'; const term = q.get('q') || ''; const limited = q.get('limited') === '1';
+  const FILTERS = [['', 'All'], ['limited', 'Limiteds'], ['shirt', 'Shirts'], ['tshirt', 'T-Shirts'], ['pants', 'Pants'], ['accessories', 'Hats & accessories'], ['face', 'Faces']];
+  const qs = (o) => { const p = new URLSearchParams({ type, sort, q: term }); if (limited) p.set('limited', '1'); for (const [k, v] of Object.entries(o)) { if (v === null) p.delete(k); else p.set(k, v); } [...p.keys()].forEach((k) => { if (!p.get(k)) p.delete(k); }); return '#/catalog' + (p.toString() ? '?' + p : ''); };
+  view(`<div class="page-head"><div><h1>Catalog</h1><p>Free clothes, hats and faces made by Nemzz and by players. Limiteds have only a few copies, so grab them fast.</p></div>
+      <div class="row wrap" style="gap:8px"><a class="btn" href="#/avatar">${ic('shirt')}My avatar</a>${state.me ? `<a class="btn primary" href="#/catalog/create">${ic('paintbrush')}Create</a>` : ''}</div></div>
+    <div class="row wrap" style="gap:8px;margin-bottom:16px">${FILTERS.map(([k, l]) => { const on = k === 'limited' ? limited : (!limited && k === type); return `<a class="btn sm ${on ? 'primary' : ''}" href="${k === 'limited' ? qs({ limited: '1', type: null }) : qs({ type: k, limited: null })}">${esc(l)}</a>`; }).join('')}</div>
+    <div class="row wrap" style="gap:8px;margin-bottom:18px"><input class="input" id="catQ" placeholder="Search items" value="${esc(term)}" style="max-width:320px"><select class="input" id="catSort" style="max-width:180px"><option value="new" ${sort === 'new' ? 'selected' : ''}>Newest</option><option value="popular" ${sort === 'popular' ? 'selected' : ''}>Most popular</option></select></div>
+    <div id="catList">${skelCards(8)}</div>`);
+  $('#catQ').onkeydown = (e) => { if (e.key === 'Enter') location.hash = qs({ q: e.target.value.trim() }); };
+  $('#catSort').onchange = (e) => { location.hash = qs({ sort: e.target.value }); };
+  let page = 0; let all = [];
+  const load = async () => {
+    const p = new URLSearchParams({ page: String(page), sort }); if (type) p.set('type', type); if (term) p.set('q', term); if (limited) p.set('limited', '1');
+    const r = await api('/api/avatar/catalog?' + p); if (!alive(tok)) return;
+    all = all.concat(r.items);
+    $('#catList').innerHTML = all.length ? `<div class="cat-grid">${all.map(catCard).join('')}</div>${r.hasMore ? `<div style="text-align:center;margin-top:18px"><button class="btn" id="catMore">Load more</button></div>` : ''}`
+      : `<div class="panel">${emptyState('shopping-bag', 'Nothing here yet', state.me ? 'Be the first to make one!' : 'Check back soon.', state.me ? `<a class="btn primary" href="#/catalog/create">${ic('paintbrush')}Create an item</a>` : '')}</div>`;
+    icons(); fillThumbs($('#catList'));
+    if ($('#catMore')) $('#catMore').onclick = () => { page++; load(); };
+  };
+  $('#catList').onclick = (e) => { const c = e.target.closest('[data-open]'); if (c) openCatalogItem(+c.dataset.open, () => { all = []; page = 0; load(); }); };
+  await load();
+  if (m[1]) openCatalogItem(+m[1]);
+}
+async function openCatalogItem(id, onChange) {
+  let r; try { r = await api('/api/avatar/items/' + id); } catch (e) { return toastErr(e); }
+  const it = r.item; const mine = state.me && it.creator && it.creator.id === state.me.id;
+  const can = (it.official && !it.limited) || it.owned;
+  openModal({
+    title: it.name, wide: true,
+    body: `<div class="grid" style="grid-template-columns:minmax(200px,300px) 1fr;gap:20px">
+      <div class="av-item" style="cursor:default;padding:10px"><div class="im" data-thumb="${itemMini(it)}" style="aspect-ratio:1">${ic('loader')}</div></div>
+      <div class="stack" style="gap:10px">
+        <div class="row wrap" style="gap:6px"><span class="tag">${esc(TYPE_LABEL[it.type])}</span>${it.limited ? `<span class="tag warn">${ic('gem')}Limited</span>` : ''}<span class="tag ok">Free</span></div>
+        <div class="small muted">${it.creator ? `Made by <a href="#/profile/${esc(it.creator.username)}" style="color:var(--accent-hi)">@${esc(it.creator.username)}</a>` : 'Made by Nemzz'} · ${timeAgo(it.createdAt)}</div>
+        ${it.description ? `<p class="small" style="white-space:pre-wrap">${esc(it.description)}</p>` : ''}
+        ${it.limited ? `<div class="notice ${it.remaining > 0 ? 'info' : 'warn'} small">${ic('gem')}<div><b>${it.remaining > 0 ? `${fmtNum(it.remaining)} of ${fmtNum(it.stock)} left` : 'Sold out'}</b><div class="muted">Each copy has its own number. ${it.serial ? `You own copy <b>#${it.serial}</b>.` : ''}</div></div></div>
+          ${r.owners.length ? `<div class="tiny muted">Owners: ${r.owners.map((o) => `#${o.serial} @${esc(o.username)}`).join(', ')}</div>` : ''}` : `<div class="tiny muted">${fmtNum(it.sold)} ${it.sold === 1 ? 'player has' : 'players have'} this</div>`}
+        <div class="form-msg" id="ciMsg"></div>
+      </div></div>`,
+    foot: `${state.me ? `<button class="btn ghost" id="ciReport">${ic('flag')}Report</button>` : ''}${mine || isStaff() ? `<button class="btn danger" id="ciDel">${ic('trash-2')}Remove</button>` : ''}
+      ${!state.me ? `<a class="btn primary" href="#/login">Log in to get it</a>` : can ? `<a class="btn primary" href="#/avatar?tab=${it.type === 'hat' || it.type === 'accessory' ? 'acc' : it.type}">${ic('shirt')}Wear it</a>` : it.limited && it.remaining <= 0 ? '<button class="btn" disabled>Sold out</button>' : `<button class="btn primary" id="ciGet">${ic('download')}Get for free</button>`}`,
+    onMount(mo, close) {
+      fillThumbs(mo);
+      if ($('#ciReport', mo)) $('#ciReport', mo).onclick = () => { close(); reportDialog('item', it.id); };
+      if ($('#ciDel', mo)) $('#ciDel', mo).onclick = async () => { if (!await confirmDialog(`Remove “${it.name}” from the catalog? Players who own it can’t wear it anymore.`, { danger: true, confirmLabel: 'Remove' })) return; try { await api('/api/avatar/items/' + it.id, { method: 'DELETE' }); toast('Item removed.', 'ok'); if (onChange) onChange(); } catch (e) { toastErr(e); } };
+      if ($('#ciGet', mo)) $('#ciGet', mo).onclick = async (e) => {
+        e.target.disabled = true;
+        try {
+          const g = await api(`/api/avatar/items/${it.id}/get`, { method: 'POST' }); close();
+          toast(g.serial ? `You got copy #${g.serial} of ${it.name}!` : `${it.name} is in your inventory.`, 'ok', { actions: [{ label: 'Wear it', onClick: () => navigate('/avatar?tab=' + (it.type === 'hat' || it.type === 'accessory' ? 'acc' : it.type)) }] });
+          if (onChange) onChange();
+        } catch (err) { $('#ciMsg', mo).className = 'form-msg err'; $('#ciMsg', mo).textContent = err.message; e.target.disabled = false; }
+      };
+    },
+  });
+}
+
+// =====================================================================
+// CREATE UGC (#/catalog/create)
+// =====================================================================
+async function pageCatalogCreate(_m, q, tok) {
+  avCss();
+  const NZE = getEngine(); const staff = isStaff();
+  let kind = ['shirt', 'tshirt', 'pants', 'hat', 'accessory'].includes(q.get('type')) ? q.get('type') : 'shirt';
+  if (!staff && (kind === 'hat' || kind === 'accessory')) kind = 'shirt';
+  const base = (await myLook()) || PLAIN_LOOK; if (!alive(tok)) return;
+  view(`<div class="page-head"><div><h1>Create an item</h1><p>Draw your own clothes or upload a picture. Your items are free for everyone, and they show up in the Catalog right away.</p></div>
+      <a class="btn" href="#/catalog">${ic('arrow-left')}Catalog</a></div>
+    <div class="row wrap" style="gap:8px;margin-bottom:16px" id="ucKinds">${[['shirt', 'Shirt'], ['tshirt', 'T-Shirt'], ['pants', 'Pants']].concat(staff ? [['hat', 'Hat (admin)'], ['accessory', 'Accessory (admin)']] : []).map(([k, l]) => `<button class="btn sm ${k === kind ? 'primary' : ''}" data-kind="${k}">${esc(l)}</button>`).join('')}</div>
+    <div class="uc-wrap"><div id="ucLeft"></div>
+      <div class="stack" style="gap:14px"><div class="av-stage" id="ucStage" style="aspect-ratio:1"></div>
+        <div class="panel stack" style="gap:12px">
+          <label class="field">Name<input class="input" id="ucName" maxlength="60" placeholder="Cool red hoodie"></label>
+          <label class="field">Description<textarea class="input" id="ucDesc" maxlength="500" style="min-height:70px"></textarea></label>
+          ${staff ? `<label class="check"><input type="checkbox" id="ucLim">Limited (free, but only a set number of copies)</label><label class="field" id="ucStockF" style="display:none">How many copies<input class="input" id="ucStock" type="number" min="1" max="1000000" value="100"></label>` : ''}
+          <label class="check"><input type="checkbox" id="ucRights">I made this myself and it follows the community rules (no hate, no adult content, no copied logos).</label>
+          <div class="form-msg err" id="ucMsg"></div>
+          <button class="btn primary lg" id="ucPub">${ic('upload-cloud')}Publish to Catalog</button></div></div></div>`);
+  const preview = NZE.createAvatarView($('#ucStage'), base, { loadImage: loadMediaImage });
+  onCleanup(() => preview && preview.destroy());
+  if ($('#ucLim')) $('#ucLim').onchange = (e) => { $('#ucStockF').style.display = e.target.checked ? '' : 'none'; };
+  $('#ucKinds').onclick = (e) => { const b = e.target.closest('[data-kind]'); if (b) navigate('/catalog/create?type=' + b.dataset.kind); };
+  let getResult = null;
+  if (kind === 'hat' || kind === 'accessory') getResult = setupAccessory(); else getResult = setupDrawing();
+
+  function setupAccessory() {
+    const presets = Object.keys(NZE.ACC_PRESETS).filter((p) => (kind === 'hat' ? ['cap', 'tophat', 'crown', 'beanie', 'cowboy', 'party', 'halo', 'horns', 'bunny'] : ['headphones', 'glasses', 'backpack', 'wings', 'scarf', 'sword']).includes(p));
+    $('#ucLeft').innerHTML = `<div class="panel stack" style="gap:14px"><label class="field">Model<select class="input" id="acPre">${presets.map((p) => `<option>${p}</option>`).join('')}</select></label>
+      <div class="row wrap" style="gap:18px"><label class="row small" style="gap:8px">Main color <input type="color" id="acC0" value="#c4281c"></label><label class="row small" style="gap:8px">Detail color <input type="color" id="acC1" value="#f5cd30"></label></div>
+      <p class="tiny muted">Hats and accessories are 3D models. Pick a model and its colors; players see it on the right.</p></div>`;
+    const read = () => ({ preset: $('#acPre').value, colors: [$('#acC0').value, $('#acC1').value] });
+    const upd = () => { const l = JSON.parse(JSON.stringify(base)); l.accessories = [read()]; if (preview) preview.setLook(l); };
+    $('#ucLeft').oninput = upd; $('#ucLeft').onchange = upd; upd();
+    return async () => ({ data: read() });
+  }
+  function setupDrawing() {
+    const W = kind === 'tshirt' ? 256 : NZE.CLOTH_W, H = 256;
+    const guide = NZE.templateGuide(kind);
+    $('#ucLeft').innerHTML = `<div class="panel">
+      <div class="uc-tools">
+        <button class="btn sm on" data-tool="brush">${ic('paintbrush')}Brush</button><button class="btn sm" data-tool="eraser">${ic('eraser')}Eraser</button><button class="btn sm" data-tool="fill">${ic('paint-bucket')}Fill</button><button class="btn sm" data-tool="text">${ic('type')}Text</button><button class="btn sm" data-tool="pick">${ic('pipette')}Pick color</button>
+        <input type="color" id="ucCol" value="#c4281c" title="Color"><label class="row tiny" style="gap:6px">Size <input type="range" id="ucSize" min="1" max="60" value="12"></label>
+        <button class="btn sm icon" id="ucUndo" title="Undo" aria-label="Undo">${ic('undo-2')}</button><button class="btn sm" id="ucClear">${ic('trash-2')}Clear</button></div>
+      <div class="av-sw" style="margin-bottom:12px">${['#000000', '#ffffff', '#c4281c', '#ff66cc', '#da8541', '#f5cd30', '#4b974b', '#00c2c7', '#0d69ac', '#6b327c', '#7c5c46', '#a3a2a5'].map((c) => `<button style="background:${c}" data-c="${c}"></button>`).join('')}</div>
+      <div class="uc-canvas" id="ucBox" style="aspect-ratio:${W}/${H}"><canvas id="ucCv" width="${W}" height="${H}"></canvas><canvas class="guide" id="ucGuide" width="${W}" height="${H}"></canvas></div>
+      <div class="row wrap" style="gap:8px;margin-top:12px"><button class="btn sm" id="ucUp">${ic('upload')}Upload picture${kind === 'tshirt' ? '' : ' (whole template)'}</button>${kind === 'tshirt' ? '' : `<button class="btn sm" id="ucUpFront">${ic('image')}Upload picture for the front</button>`}<button class="btn sm ghost" id="ucDl">${ic('download')}Download template</button><label class="check tiny"><input type="checkbox" id="ucShowG" checked>Show guide</label></div>
+      <p class="tiny muted" style="margin-top:8px">${kind === 'tshirt' ? 'A t-shirt is a picture shown on the front of the body. Transparent parts show the shirt or body color under it.' : 'The template has a front, a back and the sides. Parts you leave transparent show your body color.'} Checkered areas are transparent.</p></div>`;
+    const cv = $('#ucCv'), g = cv.getContext('2d', { willReadFrequently: true }), gv = $('#ucGuide'), gg = gv.getContext('2d');
+    if (kind !== 'tshirt') { g.fillStyle = '#ffffff'; g.fillRect(0, 0, W, H); }
+    const drawGuide = () => {
+      gg.clearRect(0, 0, W, H); if (!$('#ucShowG').checked) return;
+      gg.strokeStyle = 'rgba(80,60,200,.7)'; gg.lineWidth = 2; gg.setLineDash([6, 5]); gg.font = 'bold 13px sans-serif'; gg.fillStyle = 'rgba(80,60,200,.85)';
+      for (const r of guide) { gg.strokeRect(r.x + 1, r.y + 1, r.w - 2, r.h - 2); gg.fillText(r.label, r.x + 8, r.y + 18); }
+    };
+    drawGuide(); $('#ucShowG').onchange = drawGuide;
+    let tool = 'brush'; const undo = [];
+    const pushUndo = () => { undo.push(g.getImageData(0, 0, W, H)); if (undo.length > 25) undo.shift(); };
+    let updT = 0; const update = () => { clearTimeout(updT); updT = setTimeout(() => { const l = JSON.parse(JSON.stringify(base)); l[kind] = cv.toDataURL('image/png'); if (preview) preview.setLook(l); }, 200); };
+    const pos = (e) => { const r = cv.getBoundingClientRect(); return [(e.clientX - r.left) * W / r.width, (e.clientY - r.top) * H / r.height]; };
+    const col = () => $('#ucCol').value; const size = () => +$('#ucSize').value;
+    const hex = (c) => [parseInt(c.slice(1, 3), 16), parseInt(c.slice(3, 5), 16), parseInt(c.slice(5, 7), 16)];
+    function flood(x, y, rgb) {
+      x |= 0; y |= 0; const img = g.getImageData(0, 0, W, H); const d = img.data; const i0 = (y * W + x) * 4; const t = [d[i0], d[i0 + 1], d[i0 + 2], d[i0 + 3]];
+      if (t[0] === rgb[0] && t[1] === rgb[1] && t[2] === rgb[2] && t[3] === 255) return;
+      const same = (i) => Math.abs(d[i] - t[0]) + Math.abs(d[i + 1] - t[1]) + Math.abs(d[i + 2] - t[2]) + Math.abs(d[i + 3] - t[3]) < 60;
+      const st = [[x, y]]; const seen = new Uint8Array(W * H);
+      while (st.length) {
+        const [px, py] = st.pop(); let lx = px; while (lx >= 0 && !seen[py * W + lx] && same((py * W + lx) * 4)) lx--; lx++;
+        let up = false, dn = false;
+        for (let cx = lx; cx < W && !seen[py * W + cx] && same((py * W + cx) * 4); cx++) {
+          const k = (py * W + cx) * 4; seen[py * W + cx] = 1; d[k] = rgb[0]; d[k + 1] = rgb[1]; d[k + 2] = rgb[2]; d[k + 3] = 255;
+          if (py > 0) { const ok = !seen[(py - 1) * W + cx] && same(((py - 1) * W + cx) * 4); if (ok && !up) { st.push([cx, py - 1]); up = true; } else if (!ok) up = false; }
+          if (py < H - 1) { const ok = !seen[(py + 1) * W + cx] && same(((py + 1) * W + cx) * 4); if (ok && !dn) { st.push([cx, py + 1]); dn = true; } else if (!ok) dn = false; }
+        }
+      }
+      g.putImageData(img, 0, 0);
+    }
+    let drawing = null;
+    const box = $('#ucBox');
+    box.addEventListener('pointerdown', async (e) => {
+      const [x, y] = pos(e);
+      if (tool === 'pick') { const p = g.getImageData(x | 0, y | 0, 1, 1).data; $('#ucCol').value = '#' + [p[0], p[1], p[2]].map((v) => v.toString(16).padStart(2, '0')).join(''); return; }
+      pushUndo();
+      if (tool === 'fill') { flood(x, y, hex(col())); update(); return; }
+      if (tool === 'text') {
+        const t = await promptDialog({ title: 'Add text', label: 'Text', value: 'NEMZZ' }); if (!t) { undo.pop(); return; }
+        g.font = `bold ${Math.max(10, size() * 3)}px Montserrat, Arial, sans-serif`; g.fillStyle = col(); g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(t.slice(0, 40), x, y); update(); return;
+      }
+      drawing = [x, y]; box.setPointerCapture(e.pointerId);
+      g.globalCompositeOperation = tool === 'eraser' ? 'destination-out' : 'source-over';
+      g.fillStyle = col(); g.beginPath(); g.arc(x, y, size() / 2, 0, Math.PI * 2); g.fill();
+    });
+    box.addEventListener('pointermove', (e) => {
+      if (!drawing) return; const [x, y] = pos(e);
+      g.strokeStyle = col(); g.lineWidth = size(); g.lineCap = 'round'; g.lineJoin = 'round';
+      g.beginPath(); g.moveTo(drawing[0], drawing[1]); g.lineTo(x, y); g.stroke(); drawing = [x, y];
+    });
+    const end = () => { if (drawing) { drawing = null; g.globalCompositeOperation = 'source-over'; update(); } };
+    box.addEventListener('pointerup', end); box.addEventListener('pointercancel', end);
+    $$('[data-tool]').forEach((b) => { b.onclick = () => { tool = b.dataset.tool; $$('[data-tool]').forEach((x) => x.classList.toggle('on', x === b)); }; });
+    $$('[data-c]').forEach((b) => { b.onclick = () => { $('#ucCol').value = b.dataset.c; if (tool === 'eraser' || tool === 'pick') $('[data-tool="brush"]').click(); }; });
+    $('#ucUndo').onclick = () => { const s = undo.pop(); if (s) { g.putImageData(s, 0, 0); update(); } };
+    $('#ucClear').onclick = () => { pushUndo(); g.clearRect(0, 0, W, H); if (kind !== 'tshirt') { g.fillStyle = '#ffffff'; g.fillRect(0, 0, W, H); } update(); };
+    const pickPicture = () => new Promise((res) => { const inp = document.createElement('input'); inp.type = 'file'; inp.accept = 'image/png,image/jpeg,image/webp,image/gif'; inp.onchange = () => { const f = inp.files[0]; if (!f) return res(null); if (f.size > 8e6) { toast('That picture is too big (max 8 MB).', 'err'); return res(null); } const u = URL.createObjectURL(f); const im = new Image(); im.onload = () => res(im); im.onerror = () => { toast('That file is not a picture.', 'err'); res(null); }; im.src = u; }; inp.click(); });
+    $('#ucUp').onclick = async () => { const im = await pickPicture(); if (!im) return; pushUndo(); g.clearRect(0, 0, W, H); g.drawImage(im, 0, 0, W, H); update(); };
+    if ($('#ucUpFront')) $('#ucUpFront').onclick = async () => {
+      const im = await pickPicture(); if (!im) return; pushUndo();
+      const s = Math.min(256 / im.width, 256 / im.height); const w = im.width * s, h = im.height * s; g.drawImage(im, (256 - w) / 2, (256 - h) / 2, w, h); update();
+    };
+    $('#ucDl').onclick = () => { const c = document.createElement('canvas'); c.width = W; c.height = H; const x = c.getContext('2d'); if (kind !== 'tshirt') { x.fillStyle = '#fff'; x.fillRect(0, 0, W, H); } x.drawImage(gv, 0, 0); const a = document.createElement('a'); a.download = `nemzz-${kind}-template.png`; a.href = c.toDataURL('image/png'); a.click(); };
+    update();
+    return async () => {
+      let dataUrl = cv.toDataURL('image/png');
+      if (dataUrl.length > 1300000) dataUrl = cv.toDataURL('image/webp', 0.92);
+      if (dataUrl.length > 1300000) throw new Error('This picture is too detailed to upload. Try a simpler design.');
+      const up = await api('/api/media', { method: 'POST', body: { dataUrl } });
+      return { imageUrl: up.url };
+    };
+  }
+  $('#ucPub').onclick = async (e) => {
+    const msg = $('#ucMsg'); msg.textContent = '';
+    const name = $('#ucName').value.trim(); if (!name) { msg.textContent = 'Give your item a name.'; return; }
+    if (!$('#ucRights').checked) { msg.textContent = 'Please confirm you made this and it follows the rules.'; return; }
+    e.target.disabled = true;
+    try {
+      const extra = await getResult();
+      const body = Object.assign({ type: kind, name, description: $('#ucDesc').value }, extra);
+      if ($('#ucLim') && $('#ucLim').checked) { body.limited = true; body.stock = +$('#ucStock').value || 1; }
+      const r = await api('/api/avatar/items', { method: 'POST', body });
+      THUMBS.delete(r.item.id);
+      toast(`“${r.item.name}” is in the Catalog!`, 'ok', r.item.limited ? {} : { actions: [{ label: 'Wear it', onClick: () => navigate('/avatar?tab=' + (kind === 'hat' || kind === 'accessory' ? 'acc' : kind)) }] });
+      navigate('/catalog/item/' + r.item.id);
+    } catch (err) { msg.textContent = err.message || 'Could not publish.'; e.target.disabled = false; }
+  };
+}
+
+// Show a player's avatar on their profile
+async function mountProfileAvatar(p, tok) {
+  const box = $('#pAvatarBox'); if (!box) return;
+  try {
+    const r = await api('/api/avatar/look/' + p.id); if (!alive(tok)) return;
+    box.innerHTML = r.thumbUrl ? `<img src="${esc(mediaUrl(r.thumbUrl))}" alt="${esc(p.displayName)}’s avatar" style="width:100%;aspect-ratio:1;object-fit:cover;border-radius:16px;background:linear-gradient(180deg,#8fbef0,#cfe3f7)">`
+      : `<p class="muted small">${state.me && state.me.id === p.id ? 'You haven’t saved an avatar yet.' : 'No avatar yet.'}</p>`;
+  } catch (_) { box.innerHTML = '<p class="muted small">Avatar unavailable.</p>'; }
 }
 
 boot();
@@ -6976,6 +7392,7 @@ Object.assign(World.prototype, {
     lp._char = m;
     const ctl = { char: m, root: m.find('HumanoidRootPart'), hum: m.find('Humanoid'), vel: new V3(0, 0, 0), yaw: this.spawnYaw || 0, grounded: false, anim: 0, dead: false, floor: null, floorPos: null, local: true };
     this.ctls.set(m, ctl); this.localCtl = ctl;
+    applyLook(this, ctl, lp._look, this.loadImage);
     const hum = ctl.hum;
     hum.signal('prop:Health').native(() => {
       hum.fire('HealthChanged', hum.p.Health);
@@ -7064,7 +7481,8 @@ Object.assign(World.prototype, {
       }
       const pos = Array.isArray(d.p) ? new V3(+d.p[0] || 0, +d.p[1] || 0, +d.p[2] || 0) : plr.net.pos;
       plr.net = { pos, prev: plr.net.cur || pos, cur: plr.net.cur || pos, yaw: +d.y || 0, moving: !!d.m, air: !!d.j, t: 0, dead: !!d.d };
-      if (!plr._char && !d.d) { const m = this.buildCharacter(plr, pos, true); plr._char = m; this.ctls.set(m, { char: m, root: m.find('HumanoidRootPart'), hum: m.find('Humanoid'), remote: plr, yaw: 0, anim: 0, vel: V3.ZERO }); m.setParent(this.S.Workspace); plr.fire('CharacterAdded', m); }
+      if (d.av && typeof d.av === 'object') { const nl = sanitizeLook(d.av); const key = JSON.stringify(nl); if (key !== plr._lookKey) { plr._look = nl; plr._lookKey = key; const c0 = plr._char && this.ctls.get(plr._char); if (c0) applyLook(this, c0, nl, this.loadImage); } }
+      if (!plr._char && !d.d) { const m = this.buildCharacter(plr, pos, true); plr._char = m; const rc = { char: m, root: m.find('HumanoidRootPart'), hum: m.find('Humanoid'), remote: plr, yaw: 0, anim: 0, vel: V3.ZERO }; this.ctls.set(m, rc); applyLook(this, rc, plr._look, this.loadImage); m.setParent(this.S.Workspace); plr.fire('CharacterAdded', m); }
       if (plr._char && d.d) { const ctl = this.ctls.get(plr._char); if (ctl && !ctl.dead) { ctl.dead = true; ctl.hum.p.Health = 0; ctl.hum.fire('Died'); plr._char.destroy(); plr._char = null; } }
       if (d.ls && typeof d.ls === 'object') {
         let ls = plr.find('leaderstats'); if (!ls) { ls = new Inst('Folder'); ls.Name = 'leaderstats'; ls.setParent(plr); }
@@ -7092,7 +7510,8 @@ Object.assign(World.prototype, {
       this.netT = 0; const c = this.localCtl; const lp = this.localPlayer;
       const ls = {}; const f = lp.find('leaderstats');
       if (f) for (const v of f.children.slice(0, 8)) if (v.ClassName.endsWith('Value') && ['number', 'string', 'boolean'].includes(typeof v.p.Value)) ls[v.Name] = typeof v.p.Value === 'boolean' ? String(v.p.Value) : v.p.Value;
-      if (c) { const p = c.root.p.Position; this.netSend('st', { p: [r4(p.x), r4(p.y), r4(p.z)], y: r4(c.yaw), m: c.moving ? 1 : 0, j: c.grounded ? 0 : 1, d: c.dead ? 1 : 0, n: lp.p.DisplayName, ls }); }
+      this.avT = (this.avT || 0) + 1; const av = this.avT % 25 === 1 && lp._look && !String(JSON.stringify(lp._look)).includes('data:') ? lp._look : undefined;
+      if (c) { const p = c.root.p.Position; this.netSend('st', { p: [r4(p.x), r4(p.y), r4(p.z)], y: r4(c.yaw), m: c.moving ? 1 : 0, j: c.grounded ? 0 : 1, d: c.dead ? 1 : 0, n: lp.p.DisplayName, ls, av }); }
     }
     for (const p of this.players) {
       if (!p.remote || !p._char) continue;
@@ -7289,6 +7708,11 @@ Object.assign(World.prototype, {
     set('Right Arm', new V3(1.5, 0, 0), air ? Math.PI * 0.9 : -sw, 0.5);
     set('Left Leg', new V3(-0.5, -2, 0), air ? 0.35 : -sw, 1);
     set('Right Leg', new V3(0.5, -2, 0), air ? -0.35 : sw, 1);
+    for (const a of ctl.acc || []) {
+      const host = ctl.char.find(a.attach); if (!host || a.part.ragdoll) continue;
+      const cf = new CF(host.p.Position, partRot(host)).mulCF(new CF(a.off, a.rot));
+      a.part.p.Position = cf.p; const o = M3.toOrientation(cf.m); a.part.p.Orientation = o; a.part._m = cf.m; a.part._mo = o; a.part._dirty = true;
+    }
   },
   // ---------- explosions & particles ----------
   explode(ex) {
@@ -7336,6 +7760,187 @@ Object.assign(World.prototype, {
     this.effects = this.effects.filter((e) => { e.t += dt; return e.t < 0.6; });
   },
 });
+
+// ===================================================================
+// AVATARS: body colors, faces, clothing textures (shirt / t-shirt / pants) and accessories
+// ===================================================================
+// Clothing templates (pixels):
+//   Shirt / Pants: 640 x 256  =  [ front 256x256 | back 256x256 | sides 128x256 ]
+//   T-shirt: any square image, shown on the front of the torso.
+const CLOTH_W = 640, CLOTH_H = 256;
+const LOOK_DEFAULT = { colors: { head: '#f5cd30', torso: '#0d69ac', leftArm: '#f5cd30', rightArm: '#f5cd30', leftLeg: '#4b974b', rightLeg: '#4b974b' }, face: 'smile', shirt: null, tshirt: null, pants: null, accessories: [] };
+const FACE_KEYS = ['smile', 'grin', 'cool', 'wink', 'happy', 'angry', 'surprised', 'sleepy', 'cat', 'silly', 'robot', 'blush'];
+const PART_KEY = { Head: 'head', Torso: 'torso', 'Left Arm': 'leftArm', 'Right Arm': 'rightArm', 'Left Leg': 'leftLeg', 'Right Leg': 'rightLeg' };
+
+function sanitizeLook(l) { // looks can come from the network: keep only safe values
+  const out = JSON.parse(JSON.stringify(LOOK_DEFAULT));
+  if (!l || typeof l !== 'object') return out;
+  if (l.colors && typeof l.colors === 'object') for (const k of Object.keys(out.colors)) if (/^#[0-9a-f]{6}$/i.test(l.colors[k] || '')) out.colors[k] = l.colors[k];
+  if (FACE_KEYS.includes(l.face)) out.face = l.face;
+  for (const k of ['shirt', 'tshirt', 'pants']) if (typeof l[k] === 'string' && /^(\/api\/media\/\d+|data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+)$/.test(l[k]) && l[k].length < 1500000) out[k] = l[k];
+  if (Array.isArray(l.accessories)) out.accessories = l.accessories.slice(0, 4).filter((a) => a && ACC_PRESETS[a.preset]).map((a) => ({ preset: a.preset, colors: (Array.isArray(a.colors) ? a.colors : []).filter((c) => /^#[0-9a-f]{6}$/i.test(c)).slice(0, 2) }));
+  return out;
+}
+
+// ---------- faces, drawn on a 256x128 area (the front of the head) ----------
+function drawFaceKey(g, key, x, y, w, h) {
+  g.save(); g.translate(x + w / 2, y + h / 2); const s = h / 128; g.scale(s, s);
+  g.fillStyle = '#141418'; g.strokeStyle = '#141418'; g.lineWidth = 7; g.lineCap = 'round'; g.lineJoin = 'round';
+  const eye = (ex, ey, r = 9) => { g.beginPath(); g.ellipse(ex, ey, r * 0.8, r * 1.15, 0, 0, Math.PI * 2); g.fill(); };
+  const arc = (cx, cy, r, a0, a1) => { g.beginPath(); g.arc(cx, cy, r, a0, a1); g.stroke(); };
+  const line = (x0, y0, x1, y1) => { g.beginPath(); g.moveTo(x0, y0); g.lineTo(x1, y1); g.stroke(); };
+  switch (key) {
+    case 'grin': eye(-24, -18); eye(24, -18); g.beginPath(); g.moveTo(-34, 8); g.quadraticCurveTo(0, 50, 34, 8); g.closePath(); g.fill(); g.fillStyle = '#fff'; g.fillRect(-26, 9, 52, 8); break;
+    case 'cool': g.fillRect(-48, -30, 40, 22); g.fillRect(8, -30, 40, 22); g.fillRect(-10, -26, 20, 6); g.fillStyle = 'rgba(255,255,255,.35)'; g.fillRect(-42, -27, 10, 5); g.fillRect(14, -27, 10, 5); arc(0, 6, 22, 0.35, Math.PI - 0.6); break;
+    case 'wink': eye(-24, -18); line(14, -18, 34, -18); arc(0, 2, 26, 0.3, Math.PI - 0.3); break;
+    case 'happy': arc(-24, -10, 11, Math.PI + 0.3, -0.3); arc(24, -10, 11, Math.PI + 0.3, -0.3); g.beginPath(); g.moveTo(-28, 10); g.quadraticCurveTo(0, 46, 28, 10); g.closePath(); g.fill(); break;
+    case 'angry': line(-38, -34, -12, -24); line(38, -34, 12, -24); eye(-24, -14, 7); eye(24, -14, 7); arc(0, 34, 18, Math.PI + 0.5, -0.5); break;
+    case 'surprised': eye(-24, -18, 10); eye(24, -18, 10); g.beginPath(); g.ellipse(0, 22, 11, 15, 0, 0, Math.PI * 2); g.fill(); break;
+    case 'sleepy': line(-36, -16, -14, -16); line(14, -16, 36, -16); arc(0, 26, 8, 0, Math.PI * 2); g.font = 'bold 22px sans-serif'; g.fillText('z', 44, -30); break;
+    case 'cat': eye(-24, -18); eye(24, -18); g.lineWidth = 5; g.beginPath(); g.moveTo(-18, 12); g.quadraticCurveTo(-9, 22, 0, 12); g.quadraticCurveTo(9, 22, 18, 12); g.stroke(); line(-44, 4, -26, 8); line(-44, 14, -26, 12); line(44, 4, 26, 8); line(44, 14, 26, 12); break;
+    case 'silly': eye(-24, -18); g.lineWidth = 6; line(14, -24, 34, -12); line(14, -12, 34, -24); arc(0, 2, 24, 0.3, Math.PI - 0.3); g.fillStyle = '#ff5b7a'; g.beginPath(); g.ellipse(8, 28, 10, 12, 0, 0, Math.PI); g.fill(); break;
+    case 'robot': g.fillRect(-36, -28, 22, 16); g.fillRect(14, -28, 22, 16); g.fillStyle = '#5ee6ff'; g.fillRect(-32, -24, 14, 8); g.fillRect(18, -24, 14, 8); g.fillStyle = '#141418'; for (let i = -24; i <= 24; i += 12) g.fillRect(i - 4, 14, 8, 10); break;
+    case 'blush': eye(-24, -18); eye(24, -18); arc(0, 2, 20, 0.4, Math.PI - 0.4); g.fillStyle = 'rgba(255,90,120,.55)'; g.beginPath(); g.ellipse(-42, 6, 12, 7, 0, 0, Math.PI * 2); g.fill(); g.beginPath(); g.ellipse(42, 6, 12, 7, 0, 0, Math.PI * 2); g.fill(); break;
+    default: eye(-24, -18); eye(24, -18); arc(0, 0, 28, 0.3, Math.PI - 0.3); // smile
+  }
+  g.restore();
+}
+
+// ---------- texture atlas for one character ----------
+// Face order used by the shader: 0 front(-Z), 1 back(+Z), 2 right(+X), 3 left(-X), 4 top(+Y), 5 bottom(-Y)
+const ATLAS = 1024;
+function atlasLayout() {
+  const L = {}; let x = 0, y = 0, rowH = 0;
+  const put = (key, w, h) => { if (x + w > ATLAS) { x = 0; y += rowH; rowH = 0; } L[key] = [x, y, w, h]; x += w; rowH = Math.max(rowH, h); };
+  put('Torso0', 256, 256); put('Torso1', 256, 256); put('Torso2', 128, 256); put('Torso3', 128, 256); put('Torso4', 256, 128);
+  for (const p of ['Left Arm', 'Right Arm', 'Left Leg', 'Right Leg']) for (let f = 0; f < 4; f++) put(p + f, 128, 256);
+  for (const p of ['Left Arm', 'Right Arm']) put(p + '4', 128, 128);
+  put('Head0', 256, 128);
+  return L;
+}
+const ATLAS_RECTS = atlasLayout();
+function rectsFor(partName) {
+  const r = []; for (let f = 0; f < 6; f++) { const a = ATLAS_RECTS[partName + f]; r.push(a ? [a[0] / ATLAS, a[1] / ATLAS, a[2] / ATLAS, a[3] / ATLAS] : [0, 0, 0, 0]); }
+  return r;
+}
+function paintAtlas(canvas, look, imgs) {
+  const g = canvas.getContext('2d'); g.clearRect(0, 0, ATLAS, ATLAS);
+  const R = (k) => ATLAS_RECTS[k];
+  const blit = (img, sx, sy, sw, sh, key) => { const r = R(key); if (!img || !r) return; const kx = img.width / CLOTH_W, ky = img.height / CLOTH_H; g.drawImage(img, sx * kx, sy * ky, sw * kx, sh * ky, r[0], r[1], r[2], r[3]); };
+  const shirt = imgs.shirt, pants = imgs.pants;
+  if (shirt) {
+    blit(shirt, 0, 0, 256, 256, 'Torso0'); blit(shirt, 256, 0, 256, 256, 'Torso1'); blit(shirt, 512, 0, 128, 256, 'Torso2'); blit(shirt, 512, 0, 128, 256, 'Torso3'); blit(shirt, 0, 0, 256, 128, 'Torso4');
+    for (const p of ['Left Arm', 'Right Arm']) { for (let f = 0; f < 4; f++) blit(shirt, 512, 0, 128, 256, p + f); blit(shirt, 512, 0, 128, 128, p + '4'); }
+  }
+  if (pants) {
+    blit(pants, 0, 0, 128, 256, 'Right Leg0'); blit(pants, 128, 0, 128, 256, 'Left Leg0');
+    blit(pants, 256, 0, 128, 256, 'Left Leg1'); blit(pants, 384, 0, 128, 256, 'Right Leg1');
+    for (const p of ['Left Leg', 'Right Leg']) { blit(pants, 512, 0, 128, 256, p + '2'); blit(pants, 512, 0, 128, 256, p + '3'); }
+  }
+  if (imgs.tshirt) { const r = R('Torso0'); const m = 34; g.drawImage(imgs.tshirt, r[0] + m, r[1] + m, r[2] - m * 2, r[3] - m * 2); }
+  const h = R('Head0'); drawFaceKey(g, look.face, h[0], h[1], h[2], h[3]);
+}
+
+// ---------- accessories made of parts ----------
+// each piece: [shape, size, offset, orientation, colorIndex, material, attachTo]
+const ACC_PRESETS = {
+  cap: [['Cylinder', [0.55, 2.15, 2.15], [0, 0.62, 0.05], [0, 0, 90], 0], ['Block', [1.9, 0.12, 1.1], [0, 0.42, -0.95], [0, 0, 0], 1]],
+  tophat: [['Cylinder', [0.12, 2.6, 2.6], [0, 0.55, 0], [0, 0, 90], 0], ['Cylinder', [1.7, 1.7, 1.7], [0, 1.45, 0], [0, 0, 90], 0], ['Cylinder', [0.3, 1.75, 1.75], [0, 0.78, 0], [0, 0, 90], 1]],
+  crown: [['Cylinder', [0.55, 2.05, 2.05], [0, 0.8, 0], [0, 0, 90], 0, 'Foil'], ...[0, 72, 144, 216, 288].map((a) => ['Block', [0.32, 0.55, 0.32], [Math.sin(a * Math.PI / 180) * 0.85, 1.3, Math.cos(a * Math.PI / 180) * 0.85], [0, a, 45], 0, 'Foil']), ['Ball', [0.32, 0.32, 0.32], [0, 0.8, -1.0], [0, 0, 0], 1, 'Neon']],
+  beanie: [['Ball', [2.2, 1.7, 2.2], [0, 0.42, 0.02], [0, 0, 0], 0, 'Fabric'], ['Ball', [0.6, 0.6, 0.6], [0, 1.3, 0], [0, 0, 0], 1, 'Fabric']],
+  cowboy: [['Cylinder', [0.12, 3.4, 3.4], [0, 0.6, 0], [0, 0, 90], 0], ['Cylinder', [1.0, 1.95, 1.95], [0, 1.1, 0], [0, 0, 90], 0], ['Cylinder', [0.25, 2.0, 2.0], [0, 0.78, 0], [0, 0, 90], 1]],
+  party: [['Cylinder', [0.5, 1.6, 1.6], [0, 0.75, 0], [0, 0, 90], 0], ['Cylinder', [0.5, 1.1, 1.1], [0, 1.2, 0], [0, 0, 90], 0], ['Cylinder', [0.5, 0.6, 0.6], [0, 1.65, 0], [0, 0, 90], 0], ['Ball', [0.45, 0.45, 0.45], [0, 2.0, 0], [0, 0, 0], 1]],
+  halo: [['Cylinder', [0.1, 2.0, 2.0], [0, 1.45, 0], [0, 0, 90], 0, 'Neon']],
+  horns: [['Block', [0.3, 0.75, 0.3], [-0.6, 0.8, -0.1], [0, 0, 22], 0], ['Block', [0.3, 0.75, 0.3], [0.6, 0.8, -0.1], [0, 0, -22], 0]],
+  bunny: [['Block', [0.36, 1.4, 0.16], [-0.45, 1.2, 0], [0, 0, 8], 0], ['Block', [0.36, 1.4, 0.16], [0.45, 1.2, 0], [0, 0, -8], 0], ['Block', [0.18, 1.0, 0.04], [-0.47, 1.2, -0.09], [0, 0, 8], 1], ['Block', [0.18, 1.0, 0.04], [0.47, 1.2, -0.09], [0, 0, -8], 1]],
+  headphones: [['Block', [2.3, 0.18, 0.35], [0, 0.62, 0], [0, 0, 0], 0], ['Cylinder', [0.3, 0.8, 0.8], [-1.12, 0, 0], [0, 0, 0], 1], ['Cylinder', [0.3, 0.8, 0.8], [1.12, 0, 0], [0, 0, 0], 1]],
+  glasses: [['Block', [0.72, 0.42, 0.06], [-0.45, 0.12, -0.53], [0, 0, 0], 0], ['Block', [0.72, 0.42, 0.06], [0.45, 0.12, -0.53], [0, 0, 0], 0], ['Block', [2.1, 0.08, 0.08], [0, 0.26, -0.53], [0, 0, 0], 1]],
+  backpack: [['Block', [1.6, 1.8, 0.8], [0, 0, 0.9], [0, 0, 0], 0, 'Fabric', 'Torso'], ['Block', [1.2, 0.7, 0.2], [0, -0.4, 1.38], [0, 0, 0], 1, 'Fabric', 'Torso']],
+  wings: [['Block', [1.6, 2.0, 0.15], [-1.0, 0.3, 0.75], [0, 25, 15], 0, 'SmoothPlastic', 'Torso'], ['Block', [1.6, 2.0, 0.15], [1.0, 0.3, 0.75], [0, -25, -15], 0, 'SmoothPlastic', 'Torso']],
+  scarf: [['Block', [2.15, 0.4, 1.15], [0, 0.88, 0], [0, 0, 0], 0, 'Fabric', 'Torso'], ['Block', [0.45, 1.0, 0.15], [0.5, 0.3, -0.6], [0, 0, 0], 1, 'Fabric', 'Torso']],
+  sword: [['Block', [0.25, 3.0, 0.1], [0.2, 0.5, 0.65], [0, 0, 35], 0, 'Metal', 'Torso'], ['Block', [0.9, 0.18, 0.2], [-0.55, 1.6, 0.65], [0, 0, 35], 1, 'Wood', 'Torso'], ['Block', [0.22, 0.7, 0.22], [-0.85, 2.05, 0.65], [0, 0, 35], 1, 'Wood', 'Torso']],
+};
+
+// Apply a look to a character model. ctl.acc gets the accessory parts so posCharacter can move them.
+function applyLook(world, ctl, lookIn, loadImage) {
+  const look = sanitizeLook(lookIn); const m = ctl.char; ctl.look = look;
+  for (const [name, key] of Object.entries(PART_KEY)) { const p = m.find(name); if (p) { p.p.Color = C3.hex(look.colors[key]); p._dirty = true; } }
+  // remove old accessories
+  for (const a of ctl.acc || []) { if (world.track) world.track(a.part, false); a.part.destroy(); }
+  ctl.acc = [];
+  look.accessories.forEach((a, ai) => {
+    const def = ACC_PRESETS[a.preset]; if (!def) return;
+    def.forEach(([shape, size, off, rot, ci, mat, attach], pi) => {
+      const p = new Inst('Part'); p.Name = 'Accessory' + ai + '_' + pi; p.p.Shape = shape; p.p.Size = new V3(...size);
+      p.p.Color = C3.hex(a.colors[ci] || a.colors[0] || '#a3a2a5'); p.p.Material = mat || 'SmoothPlastic'; p.p.Anchored = true; p.p.CanCollide = false; p.p.CanTouch = false; p.p.Massless = true;
+      p.charPart = true; p.parent = m; m.children.push(p); if (world.parts && world.inWorkspace(m)) world.track(p, true);
+      ctl.acc.push({ part: p, attach: attach || 'Head', off: new V3(...off), rot: M3.fromOrientation(new V3(...rot)) });
+    });
+  });
+  // clothing + face texture
+  const canvas = ctl.atlas || (ctl.atlas = (typeof OffscreenCanvas !== 'undefined' ? new OffscreenCanvas(ATLAS, ATLAS) : Object.assign(document.createElement('canvas'), { width: ATLAS, height: ATLAS })));
+  const tex = { canvas, v: (ctl.texV = (ctl.texV || 0) + 1) };
+  for (const name of Object.keys(PART_KEY)) { const p = m.find(name); if (p) { p._tex = tex; p._texRects = rectsFor(name); } }
+  const imgs = {}; paintAtlas(canvas, look, imgs);
+  const want = ['shirt', 'tshirt', 'pants'].filter((k) => look[k]);
+  if (want.length && loadImage) {
+    const myV = tex.v;
+    return Promise.all(want.map((k) => loadImage(look[k]).then((img) => { imgs[k] = img; }).catch(() => {}))).then(() => {
+      if (ctl.texV !== myV) return; paintAtlas(canvas, look, imgs); tex.v = (ctl.texV = ctl.texV + 1);
+    });
+  }
+  return Promise.resolve();
+}
+
+// ---------- avatar preview (used by the Avatar page; no scripts) ----------
+function createAvatarView(host, look, opts = {}) {
+  const wrap = document.createElement('div'); wrap.style.cssText = 'position:absolute;inset:0';
+  const canvas = document.createElement('canvas'); canvas.style.cssText = 'width:100%;height:100%;display:block;cursor:grab;touch-action:none'; wrap.appendChild(canvas); host.appendChild(wrap);
+  const renderer = createRenderer(canvas); if (!renderer) { wrap.innerHTML = '<div style="padding:20px;color:#aaa">3D preview needs WebGL 2.</div>'; return null; }
+  const world = new World({ mode: 'edit', data: { services: { Workspace: { k: [{ c: 'Part', n: 'Stand', p: { Shape: 'Cylinder', Size: [1, 9, 9], Position: [0, -0.5, 0], Orientation: [0, 0, 90], Anchored: true, Color: opts.standColor || '#2a2150', Material: 'SmoothPlastic' } }] } } }, out: () => {} });
+  world.S.Lighting.p.ClockTime = 14; world.S.Lighting.p.FogEnd = 100000;
+  const m = new Inst('Model'); m.Name = 'Avatar';
+  const mk = (name, size) => { const p = new Inst('Part'); p.Name = name; p.p.Size = new V3(...size); p.p.Material = 'SmoothPlastic'; p.p.Anchored = true; p.charPart = true; p.parent = m; m.children.push(p); return p; };
+  const root = mk('HumanoidRootPart', [2, 2, 1]); root.p.Transparency = 1; root.p.Position = new V3(0, 3, 0);
+  mk('Head', [2, 1, 1]); mk('Torso', [2, 2, 1]); mk('Left Arm', [1, 2, 1]); mk('Right Arm', [1, 2, 1]); mk('Left Leg', [1, 2, 1]); mk('Right Leg', [1, 2, 1]);
+  m.setParent(world.S.Workspace);
+  const ctl = { char: m, root, yaw: Math.PI, anim: 0, moving: false, grounded: true, acc: [] };
+  world.ctls = new Map([[m, ctl]]);
+  let yaw = 0.35, pitch = -0.12, dist = 10.5, raf = 0, drag = null, spin = !opts.still;
+  canvas.addEventListener('pointerdown', (e) => { drag = [e.clientX, e.clientY]; spin = false; canvas.setPointerCapture(e.pointerId); canvas.style.cursor = 'grabbing'; });
+  canvas.addEventListener('pointermove', (e) => { if (!drag) return; yaw -= (e.clientX - drag[0]) * 0.01; pitch = Math.max(-0.9, Math.min(0.6, pitch - (e.clientY - drag[1]) * 0.006)); drag = [e.clientX, e.clientY]; });
+  canvas.addEventListener('pointerup', () => { drag = null; canvas.style.cursor = 'grab'; });
+  canvas.addEventListener('wheel', (e) => { e.preventDefault(); dist = Math.max(4, Math.min(18, dist * Math.pow(1.001, e.deltaY))); }, { passive: false });
+  const cam = { pos: V3.ZERO, m: M3.I(), fov: 50, focus: new V3(0, 3, 0) };
+  const draw = () => {
+    const dpr = Math.min(2, window.devicePixelRatio || 1); const w = Math.max(1, Math.round(canvas.clientWidth * dpr)), h = Math.max(1, Math.round(canvas.clientHeight * dpr));
+    if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
+    cam.m = M3.mul(M3.ry(yaw), M3.rx(pitch)); cam.pos = new V3(0, 3.4, 0).add(M3.apply(cam.m, new V3(0, 0, dist)));
+    world.posCharacter(ctl, 0);
+    renderer.render(world, cam, { shadows: true });
+  };
+  const loop = (t) => { raf = requestAnimationFrame(loop); if (spin) yaw += 0.006; if (canvas.clientWidth) draw(); };
+  if (!opts.manual) raf = requestAnimationFrame(loop);
+  const api = {
+    setLook(l) { return applyLook(world, ctl, l, opts.loadImage); },
+    snapshot(w = 420, h = 420) { const sy = yaw, sp = pitch, sd = dist; yaw = 0; pitch = -0.08; dist = 8.5; draw(); const c = document.createElement('canvas'); c.width = w; c.height = h; const g = c.getContext('2d'); const sw = canvas.width, sh = canvas.height; const s = Math.max(w / sw, h / sh); g.drawImage(canvas, (w - sw * s) / 2, (h - sh * s) / 2, sw * s, sh * s); yaw = sy; pitch = sp; dist = sd; return c.toDataURL('image/png'); },
+    destroy() { cancelAnimationFrame(raf); wrap.remove(); },
+  };
+  api.setLook(look);
+  return api;
+}
+// a blank clothing template with labeled areas (for drawing or downloading)
+function clothingTemplate(kind) {
+  const c = document.createElement('canvas'); c.width = kind === 'tshirt' ? 256 : CLOTH_W; c.height = 256; const g = c.getContext('2d');
+  if (kind === 'tshirt') { g.fillStyle = '#ffffff'; g.fillRect(0, 0, 256, 256); return c; }
+  g.fillStyle = '#ffffff'; g.fillRect(0, 0, CLOTH_W, CLOTH_H);
+  return c;
+}
+function templateGuide(kind) { // translucent guide lines drawn over the editor (not saved)
+  if (kind === 'tshirt') return [{ x: 0, y: 0, w: 256, h: 256, label: 'T-shirt (front of torso)' }];
+  if (kind === 'pants') return [{ x: 0, y: 0, w: 128, h: 256, label: 'Right leg front' }, { x: 128, y: 0, w: 128, h: 256, label: 'Left leg front' }, { x: 256, y: 0, w: 128, h: 256, label: 'Left leg back' }, { x: 384, y: 0, w: 128, h: 256, label: 'Right leg back' }, { x: 512, y: 0, w: 128, h: 256, label: 'Leg sides' }];
+  return [{ x: 0, y: 0, w: 256, h: 256, label: 'Front' }, { x: 256, y: 0, w: 256, h: 256, label: 'Back' }, { x: 512, y: 0, w: 128, h: 256, label: 'Sleeves + sides' }];
+}
 
 // ===================================================================
 // RENDERER (WebGL2): parts with Roblox-like materials, shadows, sky, lights, particles, gizmos
@@ -7421,7 +8026,7 @@ void main(){
 const FS_MAIN = GLSL_HEAD + `
 in vec3 vWorld, vNormal, vLocal, vLN; in vec4 vShadow; out vec4 frag;
 uniform vec4 uColor; uniform int uMat, uStuds, uUnlit, uTruss; uniform vec3 uSunDir, uSunCol, uSkyAmb, uGroundAmb, uCam, uFogCol; uniform vec2 uFog; uniform float uShadowOn, uTime;
-uniform sampler2DShadow uShadow; uniform int uNL; uniform vec4 uLP[8]; uniform vec4 uLC[8];
+uniform sampler2DShadow uShadow; uniform int uNL; uniform vec4 uLP[8]; uniform vec4 uLC[8]; uniform sampler2D uTex; uniform int uTexOn; uniform vec4 uRect[6]; uniform vec3 uSizeT;
 float h21(vec2 p){ p = fract(p*vec2(123.34,456.21)); p += dot(p,p+45.32); return fract(p.x*p.y); }
 float n2(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.0-2.0*f); return mix(mix(h21(i),h21(i+vec2(1,0)),f.x), mix(h21(i+vec2(0,1)),h21(i+vec2(1,1)),f.x), f.y); }
 float fbm(vec2 p){ float v=0.0, a=0.5; for(int i=0;i<4;i++){ v+=a*n2(p); p*=2.03; a*=0.5; } return v; }
@@ -7449,6 +8054,14 @@ void main(){
   else if (uMat==18 || uMat==19) { shade = 0.8 + 0.25*h21(floor(uv*(uMat==19 ? 5.0 : 18.0))) ; }
   else if (uMat==20) { shade = 0.7 + 0.35*fbm(uv*2.5); col = mix(col, vec3(0.45,0.3,0.2), 0.25*fbm(uv*4.0)); spec = 0.3; }
   else if (uMat==21) { spec = 0.9; rough = 30.0; shade = 0.9 + 0.15*fbm(uv*3.0); }
+  if (uTexOn==1) {
+    vec3 lp = vLocal / max(uSizeT, vec3(0.001)); vec3 a2 = abs(vLN); int fi; vec2 tuv;
+    if (a2.z>=a2.x && a2.z>=a2.y) { if (vLN.z<0.0) { fi=0; tuv=vec2(0.5-lp.x,0.5-lp.y); } else { fi=1; tuv=vec2(lp.x+0.5,0.5-lp.y); } }
+    else if (a2.x>=a2.y) { if (vLN.x>0.0) { fi=2; tuv=vec2(0.5-lp.z,0.5-lp.y); } else { fi=3; tuv=vec2(lp.z+0.5,0.5-lp.y); } }
+    else { fi = vLN.y>0.0 ? 4 : 5; tuv=vec2(lp.x+0.5, lp.z+0.5); }
+    vec4 r = uRect[fi];
+    if (r.z>0.0) { vec4 t = texture(uTex, r.xy + clamp(tuv,0.003,0.997)*r.zw); col = mix(col, t.rgb, t.a); }
+  }
   if (uStuds==1 && vLN.y>0.9) { vec2 f = fract(vLocal.xz) - 0.5; float d = length(f); shade *= 1.0 - 0.10*smoothstep(0.31,0.27,d)*smoothstep(0.18,0.26,d) + 0.06*smoothstep(0.3,0.26,d); }
   if (uStuds==2 && vLN.y>0.9) { vec2 g = abs(fract(vLocal.xz/4.0)-0.5); float l = smoothstep(0.485,0.495,max(g.x,g.y)); shade *= 1.0 - 0.18*l; }
   col *= shade;
@@ -7526,6 +8139,20 @@ function createRenderer(canvas) {
   const ptVao = gl.createVertexArray(); const ptBuf = gl.createBuffer();
   gl.bindVertexArray(ptVao); gl.bindBuffer(gl.ARRAY_BUFFER, ptBuf); gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 4, gl.FLOAT, false, 32, 0); gl.enableVertexAttribArray(1); gl.vertexAttribPointer(1, 4, gl.FLOAT, false, 32, 16); gl.bindVertexArray(null);
 
+  const texCache = new WeakMap();
+  const bindTex = (t) => {
+    let e = texCache.get(t.canvas);
+    if (!e) { e = { tex: gl.createTexture(), v: -1 }; texCache.set(t.canvas, e); }
+    gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, e.tex);
+    if (e.v !== t.v) {
+      gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, t.canvas);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+      e.v = t.v;
+    }
+    gl.activeTexture(gl.TEXTURE0);
+  };
   const partMesh = (p) => { if (p.ClassName !== 'Part') return meshes.Block; return meshes[p.p.Shape] || meshes.Block; };
   const partSize = (p) => { const s = p.p.Size; if (p.ClassName === 'Part' && p.p.Shape === 'Ball') { const d = Math.min(s.x, s.y, s.z); return new V3(d, d, d); } if (p.ClassName === 'Part' && p.p.Shape === 'Cylinder') { const d = Math.min(s.y, s.z); return new V3(s.x, d, d); } return s; };
   const modelOf = (p) => { if (p._dirty || !p._model) { p._model = Mat4.model(partRot(p), p.p.Position, partSize(p)); p._dirty = false; } return p._model; };
@@ -7572,7 +8199,7 @@ function createRenderer(canvas) {
     gl.uniform3f(u.uCam, cam.pos.x, cam.pos.y, cam.pos.z);
     gl.uniform3f(u.uFogCol, L.FogColor.r, L.FogColor.g, L.FogColor.b); gl.uniform2f(u.uFog, L.FogStart, Math.min(L.FogEnd, 1e6));
     gl.uniform1f(u.uShadowOn, shadows ? 1 : 0); gl.uniform1f(u.uTime, performance.now() / 1000);
-    gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, shadowTex); gl.uniform1i(u.uShadow, 0);
+    gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, shadowTex); gl.uniform1i(u.uShadow, 0); gl.uniform1i(u.uTex, 1);
     // point lights nearest to the camera
     const lights = [...world.lights].filter((l) => l.p.Enabled && l.parent && isPart(l.parent)).map((l) => ({ l, d: l.parent.p.Position.sub(cam.pos).len() })).sort((a, b) => a.d - b.d).slice(0, 8);
     gl.uniform1i(u.uNL, lights.length);
@@ -7590,12 +8217,14 @@ function createRenderer(canvas) {
       gl.uniform4f(u.uColor, c.r, c.g, c.b, a);
       gl.uniform1i(u.uMat, MAT_ID[p.p.Material] || 0); gl.uniform1i(u.uStuds, p.p.TopSurface === 'Studs' ? 1 : p.p.TopSurface === 'Inlet' ? 2 : 0);
       gl.uniform1i(u.uUnlit, 0); gl.uniform1i(u.uTruss, p.ClassName === 'TrussPart' ? 1 : 0);
+      if (p._tex && p._texRects && m === meshes.Block) { bindTex(p._tex); gl.uniform1i(u.uTexOn, 1); gl.uniform4fv(u.uRect, p._texRects.flat()); gl.uniform3f(u.uSizeT, s.x, s.y, s.z); }
+      else gl.uniform1i(u.uTexOn, 0);
       gl.drawElements(gl.TRIANGLES, m.count, gl.UNSIGNED_SHORT, 0);
     };
     gl.disable(gl.BLEND);
     for (const p of parts) drawPart(p);
     // character faces (eyes + smile) drawn as tiny dark boxes
-    if (world.ctls) for (const ctl of world.ctls.values()) { const h = ctl.char.find('Head'); if (h && !h.ragdoll && h.p.Transparency < 0.9 && !(opt.hideChar && h.charPart)) drawFace(h); }
+    if (world.ctls) for (const ctl of world.ctls.values()) { const h = ctl.char.find('Head'); if (h && !h._tex && !h.ragdoll && h.p.Transparency < 0.9 && !(opt.hideChar && h.charPart)) drawFace(h); }
     // transparent, back to front
     trans.sort((a, b) => b.p.Position.sub(cam.pos).len() - a.p.Position.sub(cam.pos).len());
     gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(false);
@@ -7634,7 +8263,7 @@ function createRenderer(canvas) {
     const m = partRot(h); const base = new CF(h.p.Position, m);
     const u = progMain.u; gl.useProgram(progMain.p); gl.bindVertexArray(meshes.Block.vao);
     const feat = [[-0.3, 0.12, 0.14, 0.22], [0.3, 0.12, 0.14, 0.22], [0, -0.22, 0.5, 0.08], [-0.24, -0.17, 0.1, 0.08], [0.24, -0.17, 0.1, 0.08]];
-    gl.uniform1i(u.uMat, 1); gl.uniform1i(u.uStuds, 0); gl.uniform1i(u.uSlope, 0); gl.uniform1i(u.uTruss, 0); gl.uniform1i(u.uUnlit, 0);
+    gl.uniform1i(u.uMat, 1); gl.uniform1i(u.uStuds, 0); gl.uniform1i(u.uSlope, 0); gl.uniform1i(u.uTruss, 0); gl.uniform1i(u.uUnlit, 0); gl.uniform1i(u.uTexOn, 0);
     gl.uniform4f(u.uColor, 0.08, 0.08, 0.1, 1); gl.uniformMatrix3fv(u.uRot, true, m);
     for (const [x, y, w, hh] of feat) { const p = base.point(new V3(x, y, -0.5)); gl.uniform3f(u.uSize, w, hh, 0.04); gl.uniformMatrix4fv(u.uModel, false, Mat4.model(m, p, new V3(w, hh, 0.04))); gl.drawElements(gl.TRIANGLES, meshes.Block.count, gl.UNSIGNED_SHORT, 0); }
   }
@@ -8203,12 +8832,21 @@ function bootPlay(data, cfg = {}) {
     else if (m.type === 'nemzz:room') world.syncRoom(m.room || null);
     else if (m.type === 'nemzz:message') world.netReceive(m);
     else if (m.type === 'nemzz:dsr') world.dsPending.set(m.requestId, { ok: !!m.ok, value: m.value, error: m.error });
+    else if (m.type === 'nemzz:imgr') { const p = imgWait.get(m.requestId); if (p) { imgWait.delete(m.requestId); if (typeof m.dataUrl === 'string' && /^data:image\/(png|jpeg|webp|gif);base64,/.test(m.dataUrl)) { const im = new Image(); im.onload = () => p.res(im); im.onerror = () => p.rej(new Error('bad image')); im.src = m.dataUrl; } else p.rej(new Error('image unavailable')); } }
     else if (m.type === 'nemzz:connection' && !m.connected) toast('Connection lost. Reconnecting…');
   });
+  // clothing images are fetched by the Nemzz page (this frame has no network access) and passed in as data URLs
+  const imgWait = new Map(); const imgCache = new Map(); let imgSeq = 0;
+  world.loadImage = (url) => {
+    if (imgCache.has(url)) return imgCache.get(url);
+    const pr = url.startsWith('data:image/') ? new Promise((res, rej) => { const im = new Image(); im.onload = () => res(im); im.onerror = rej; im.src = url; })
+      : new Promise((res, rej) => { const id = ++imgSeq; imgWait.set(id, { res, rej }); post({ type: 'nemzz:img', requestId: id, url }); setTimeout(() => { if (imgWait.has(id)) { imgWait.delete(id); rej(new Error('timeout')); } }, 15000); });
+    imgCache.set(url, pr); return pr;
+  };
   let started = false, running = true;
   function start(init) {
     if (started) return; started = true;
-    if (init && init.user) { world.user = { id: init.user.id, username: init.user.username, displayName: init.user.displayName || init.user.username }; const lp = world.localPlayer; lp.Name = init.user.username; lp.p.UserId = init.user.id; lp.p.DisplayName = world.user.displayName; }
+    if (init && init.user) { world.user = { id: init.user.id, username: init.user.username, displayName: init.user.displayName || init.user.username }; const lp = world.localPlayer; lp.Name = init.user.username; lp.p.UserId = init.user.id; lp.p.DisplayName = world.user.displayName; lp._look = sanitizeLook(init.user.look); }
     world.syncRoom(init && init.room || null);
     // start the camera behind the spawn
     world.start();
@@ -8610,6 +9248,7 @@ const NZE = {
   createEditor, bootPlay, CLS, propsOf, eventsOf, CREATABLE, ENUM_DEF, BRICK, isA,
   serialize, deserialize, makeDataModel, serializeDataModel, countNodes,
   types: { V3, V2, C3, UD2, UD, CF, M3 }, Inst, isPart,
+  createAvatarView, clothingTemplate, templateGuide, sanitizeLook, FACE_KEYS, ACC_PRESETS, drawFaceKey, CLOTH_W, CLOTH_H, LOOK_DEFAULT,
 };
 if (typeof window !== 'undefined') window.NZE = NZE;
 

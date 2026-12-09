@@ -73,6 +73,7 @@ app.use('/api/notifications', require('./routes/notifications'));
 app.use('/api/reports', require('./routes/reports').router);
 app.use('/api/creator', require('./routes/creator'));
 app.use('/api/admin', require('./routes/admin'));
+app.use('/api/avatar', require('./routes/avatar').router);
 
 // ---------- 404 + errors ----------
 app.use((_req, _res, next) => next(new HttpError(404, 'Endpoint not found.', 'not_found')));
