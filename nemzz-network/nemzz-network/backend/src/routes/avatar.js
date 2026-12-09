@@ -3,7 +3,8 @@
  * Avatars and the catalog.
  *  - Every player has an avatar: body colors, a face, a shirt, a t-shirt, pants and up to 4 hats/accessories.
  *  - Anyone can create UGC clothing (shirt, t-shirt, pants) from an uploaded image. Items are free.
- *  - Admins can also create hats/accessories and Limited items (free, but only `stock` copies exist).
+ *  - Anyone can create hats/accessories built from parts in Nemzz Studio (data = {attach, parts}).
+ *  - Admins can also create preset hats/accessories and Limited items (free, but only `stock` copies exist).
  */
 const express = require('express');
 const db = require('../db');
@@ -18,9 +19,22 @@ const FACES = ['smile', 'grin', 'cool', 'wink', 'happy', 'angry', 'surprised', '
 const PARTS = ['head', 'torso', 'leftArm', 'rightArm', 'leftLeg', 'rightLeg'];
 const HEX = /^#[0-9a-f]{6}$/i;
 const MEDIA = /^\/api\/media\/\d+$/;
+const ATTACH = ['Head', 'Torso', 'Back', 'Waist', 'LeftHand', 'RightHand'];
+const SHAPES = ['Block', 'Ball', 'Cylinder', 'Wedge'];
+const MATERIALS = ['Plastic', 'SmoothPlastic', 'Neon', 'Wood', 'WoodPlanks', 'Marble', 'Slate', 'Concrete', 'Granite', 'Brick', 'Pebble', 'Cobblestone', 'CorrodedMetal', 'DiamondPlate', 'Foil', 'Metal', 'Grass', 'LeafyGrass', 'Sand', 'Fabric', 'Ice', 'Glass', 'ForceField'];
+/** Custom accessory from Nemzz Studio: up to 40 simple parts placed around one body attachment. Returns null if unusable. */
+function cleanParts(d) {
+  if (!d || !Array.isArray(d.parts)) return null;
+  const num = (v, lo, hi) => { const n = Number(v); if (!Number.isFinite(n)) return 0; return Math.round(Math.max(lo, Math.min(hi, n)) * 1000) / 1000; };
+  const vec = (v, lo, hi) => [0, 1, 2].map((i) => num(Array.isArray(v) ? v[i] : 0, lo, hi));
+  const parts = d.parts.slice(0, 40).filter(Array.isArray).map((p) => [SHAPES.includes(p[0]) ? p[0] : 'Block', vec(p[1], 0.05, 12), vec(p[2], -10, 10), vec(p[3], -360, 360),
+    HEX.test(p[4] || '') ? p[4].toLowerCase() : '#a3a2a5', MATERIALS.includes(p[5]) ? p[5] : 'SmoothPlastic', num(p[6], 0, 1)]);
+  if (!parts.length) return null;
+  return { attach: ATTACH.includes(d.attach) ? d.attach : 'Head', parts };
+}
 const DEFAULT_AVATAR = {
   colors: { head: '#f5cd30', torso: '#0d69ac', leftArm: '#f5cd30', rightArm: '#f5cd30', leftLeg: '#4b974b', rightLeg: '#4b974b' },
-  face: null, shirt: null, tshirt: null, pants: null, accessories: [],
+  body: 'R15', face: null, shirt: null, tshirt: null, pants: null, accessories: [],
 };
 
 const ITEM_SELECT = `SELECT i.*, u.username AS creator_username, p.display_name AS creator_display_name
@@ -48,6 +62,7 @@ function cleanAvatar(raw) {
   if (!raw || typeof raw !== 'object') return a;
   if (raw.colors && typeof raw.colors === 'object') for (const k of PARTS) if (HEX.test(raw.colors[k] || '')) a.colors[k] = raw.colors[k].toLowerCase();
   for (const k of ['face', 'shirt', 'tshirt', 'pants']) { const n = Number(raw[k]); a[k] = Number.isInteger(n) && n > 0 ? n : null; }
+  if (raw.body === 'R6' || raw.body === 'R15') a.body = raw.body;
   if (Array.isArray(raw.accessories)) a.accessories = [...new Set(raw.accessories.map(Number).filter((n) => Number.isInteger(n) && n > 0))].slice(0, 4);
   return a;
 }
@@ -59,9 +74,9 @@ async function lookOf(data) {
   const byId = new Map(items.map((i) => [i.id, i]));
   const pick = (id, type) => { const i = id && byId.get(id); return i && i.type === type ? i : null; };
   const face = pick(a.face, 'face');
-  const look = { colors: a.colors, face: face ? face.data.face : 'smile', shirt: null, tshirt: null, pants: null, accessories: [] };
+  const look = { body: a.body, colors: a.colors, face: face ? face.data.face : 'smile', shirt: null, tshirt: null, pants: null, accessories: [] };
   for (const k of ['shirt', 'tshirt', 'pants']) { const i = pick(a[k], k); if (i && i.image_url) look[k] = i.image_url; }
-  for (const id of a.accessories) { const i = byId.get(id); if (i && (i.type === 'hat' || i.type === 'accessory') && i.data && i.data.preset) look.accessories.push({ preset: i.data.preset, colors: (i.data.colors || []).slice(0, 2) }); }
+  for (const id of a.accessories) { const i = byId.get(id); if (i && (i.type === 'hat' || i.type === 'accessory') && i.data) { if (i.data.preset) look.accessories.push({ preset: i.data.preset, colors: (i.data.colors || []).slice(0, 2) }); else { const c = cleanParts(i.data); if (c) look.accessories.push(c); } } }
   return look;
 }
 async function avatarRow(userId) { return db.one('SELECT data, thumb_url FROM avatars WHERE user_id = $1', [userId]); }
@@ -148,7 +163,8 @@ router.post('/items', requireAuth, rateLimit({ name: 'item-create', max: 20, win
   const staff = isStaff(req.user);
   const type = String(req.body.type || '');
   if (!TYPES.includes(type)) throw bad('Choose an item type.');
-  if (!UGC_TYPES.includes(type) && !staff) throw forbidden('Only admins can create hats, accessories and faces.');
+  const custom = (type === 'hat' || type === 'accessory') && req.body.data && Array.isArray(req.body.data.parts);
+  if (!UGC_TYPES.includes(type) && !custom && !staff) throw forbidden('Only admins can create faces and preset hats. Build your own hat or accessory in Nemzz Studio instead.');
   const name = str(req.body.name, { name: 'Name', required: true, max: 60 });
   const description = str(req.body.description, { name: 'Description', max: 500 }) || '';
   let imageUrl = null; let data = {};
@@ -161,6 +177,15 @@ router.post('/items', requireAuth, rateLimit({ name: 'item-create', max: 20, win
     const face = String((req.body.data || {}).face || '');
     if (!FACES.includes(face)) throw bad('Choose a face.');
     data = { face };
+  } else if (custom) {
+    data = cleanParts(req.body.data);
+    if (!data) throw bad('Your accessory needs at least one part.');
+    if (req.body.imageUrl) { // optional thumbnail picture
+      imageUrl = str(req.body.imageUrl, { name: 'Image', max: 100 });
+      if (!MEDIA.test(imageUrl)) throw bad('Upload the thumbnail first.');
+      const m = await db.one('SELECT owner_id FROM media WHERE id = $1', [Number(imageUrl.split('/').pop())]);
+      if (!m || (m.owner_id !== req.user.id && !staff)) throw bad('You can only use images you uploaded.');
+    }
   } else {
     const d = req.body.data || {};
     if (!PRESETS[type].includes(d.preset)) throw bad('Choose a model for this item.');
