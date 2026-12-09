@@ -21,7 +21,7 @@ const config = {
   // Sign in with Google: the OAuth Web client ID from Google Cloud Console (ends with .apps.googleusercontent.com)
   googleClientId: (process.env.GOOGLE_CLIENT_ID || '').trim(),
   // Secret code that lets a logged-in user claim the admin role (Settings → Account → Admin access)
-  adminSetupCode: process.env.ADMIN_SETUP_CODE || '',
+  adminSetupCode: (process.env.ADMIN_SETUP_CODE || '').trim(),
   // Optional: comma-separated hostnames allowed for game embeds, e.g. "pages.dev,mygames.com". Empty = any https host.
   allowedGameHosts: list(process.env.ALLOWED_GAME_HOSTS).map((h) => h.toLowerCase()),
   // Email. Render's free plan blocks SMTP (Gmail app passwords won't work), so email is sent over HTTPS.

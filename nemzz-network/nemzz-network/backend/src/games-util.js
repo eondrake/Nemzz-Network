@@ -34,6 +34,7 @@ function presentGame(r, { full = false } = {}) {
     createdAt: r.created_at,
     updatedAt: r.updated_at,
     reviewStatus: r.review_status || 'approved',
+    engine: r.engine || 'url',
     creator: r.creator_username ? { id: r.created_by, username: r.creator_username, displayName: r.creator_display_name || r.creator_username } : null,
   };
   if (r.is_favorite !== undefined) g.isFavorite = !!r.is_favorite;

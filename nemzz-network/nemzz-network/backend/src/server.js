@@ -50,6 +50,7 @@ app.use(attachUser);
 
 // Media uploads need a bigger body limit, so they are mounted before the normal JSON parser.
 app.use('/api/media', require('./routes/media'));
+app.use('/api/studio', require('./routes/studio'));
 
 app.use(express.json({ limit: '100kb' }));
 
