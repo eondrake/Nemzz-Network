@@ -3633,6 +3633,66 @@ const ANIM_NINJA = JSON.stringify({ rig: 'R15', length: 0.5, loop: true, priorit
   { t: 0.5, poses: { LeftUpperArm: [-70, 0, 0], RightUpperArm: [-70, 0, 0], LeftUpperLeg: [-65, 0, 0], RightUpperLeg: [55, 0, 0], RightLowerLeg: [-80, 0, 0], UpperTorso: [-22, 0, 0], Head: [-10, 0, 0] } }] });
 const toolNode = (name, tip, handle, src, kids) => SN('Tool', name, { ToolTip: tip }, [SN('Part', 'Handle', Object.assign({ Anchored: false, CanCollide: false, Position: [0, 0, 0] }, handle), kids || []), SScript(name + 'Script', src)]);
 
+// ---- Animation Editor helpers: ready-made poses and the Animation maker (joints use rig-free names) ----
+// SL/SR shoulders, EL/ER elbows, HL/HR hips, KL/KR knees, N neck, W waist, R root. Values: [turnX, turnY, turnZ, moveX, moveY, moveZ].
+const ANIM_POSES = {
+  'Stand': {},
+  'Arms up': { SL: [170, 0, -10], SR: [170, 0, 10] },
+  'T-pose': { SL: [0, 0, -90], SR: [0, 0, 90] },
+  'Wave': { SR: [0, 0, 155], N: [0, 0, -8] },
+  'Point': { SR: [90, 0, 0], N: [0, -10, 0] },
+  'Fighting stance': { SL: [70, 0, 0], EL: [90, 0, 0], SR: [60, 0, 0], ER: [100, 0, 0], W: [0, -20, 0], HL: [20, 0, 0], HR: [-15, 0, 0], KL: [-20, 0, 0], KR: [-20, 0, 0] },
+  'Punch': { SR: [90, 0, 0], SL: [70, 0, 0], EL: [90, 0, 0], W: [0, 25, 0] },
+  'Kick': { HR: [85, 0, 0], SL: [0, 0, -45], SR: [0, 0, 45], W: [-10, 0, 0] },
+  'Sit': { HL: [90, 0, 0], HR: [90, 0, 0], KL: [-90, 0, 0], KR: [-90, 0, 0], SL: [15, 0, 0], SR: [15, 0, 0] },
+  'Crouch': { HL: [60, 0, 0], HR: [60, 0, 0], KL: [-100, 0, 0], KR: [-100, 0, 0], W: [20, 0, 0], R: [0, 0, 0, 0, -0.8, 0] },
+  'Cheer': { SL: [160, 0, -30], SR: [160, 0, 30], N: [-15, 0, 0] },
+  'Superhero': { SR: [170, 0, 0], SL: [0, 0, -15], HL: [-10, 0, 0], KR: [-40, 0, 0] },
+  'Thinking': { SR: [60, 0, 10], ER: [120, 0, 0], SL: [30, 0, 0], EL: [70, 0, 0], N: [12, 0, 8] },
+  'Bow': { W: [45, 0, 0], N: [10, 0, 0], SL: [-10, 0, 0], SR: [-10, 0, 0] },
+  'Running': { SL: [-60, 0, 0], SR: [60, 0, 0], EL: [60, 0, 0], ER: [60, 0, 0], HL: [60, 0, 0], HR: [-40, 0, 0], KR: [-80, 0, 0], W: [-8, 0, 0] },
+  'Sad': { N: [30, 0, 0], W: [12, 0, 0], SL: [0, 0, 5], SR: [0, 0, -5] },
+};
+const AP = ANIM_POSES;
+// Each maker: [loop, [time, pose]...]. Speed divides the times; Power scales the angles and moves.
+const ANIM_MAKERS = {
+  'Wave hello': [true, [0, { SR: [0, 0, 135], N: [0, 0, -6] }], [0.3, { SR: [0, 0, 170], N: [0, 0, -10] }], [0.6, { SR: [0, 0, 135], N: [0, 0, -6] }]],
+  'Party dance': [true, [0, { W: [0, 20, 0], SL: [0, 0, -100], SR: [60, 0, 20], HL: [-20, 0, 0], HR: [10, 0, 0], R: [0, 0, 0, 0, 0, 0] }], [0.3, { W: [0, 0, 0], SL: [30, 0, -60], SR: [30, 0, 60], KL: [-30, 0, 0], KR: [-30, 0, 0], R: [0, 0, 0, 0, -0.3, 0] }],
+    [0.6, { W: [0, -20, 0], SL: [60, 0, -20], SR: [0, 0, 100], HL: [10, 0, 0], HR: [-20, 0, 0], R: [0, 0, 0, 0, 0, 0] }], [0.9, { W: [0, 0, 0], SL: [30, 0, -60], SR: [30, 0, 60], KL: [-30, 0, 0], KR: [-30, 0, 0], R: [0, 0, 0, 0, -0.3, 0] }],
+    [1.2, { W: [0, 20, 0], SL: [0, 0, -100], SR: [60, 0, 20], HL: [-20, 0, 0], HR: [10, 0, 0], R: [0, 0, 0, 0, 0, 0] }]],
+  'Arm-pump dance': [true, [0, { SL: [150, 0, -20], SR: [20, 0, 10], N: [0, 0, 8], R: [0, 0, 0, 0, 0, 0] }], [0.25, { SL: [20, 0, -10], SR: [150, 0, 20], N: [0, 0, -8], R: [0, 0, 0, 0, -0.2, 0], KL: [-20, 0, 0], KR: [-20, 0, 0] }], [0.5, { SL: [150, 0, -20], SR: [20, 0, 10], N: [0, 0, 8], R: [0, 0, 0, 0, 0, 0], KL: [0, 0, 0], KR: [0, 0, 0] }]],
+  'Spin': [true, [0, { R: [0, 0, 0], SL: [0, 0, -80], SR: [0, 0, 80] }], [0.25, { R: [0, 90, 0] }], [0.5, { R: [0, 180, 0] }], [0.75, { R: [0, 270, 0] }], [1, { R: [0, 360, 0], SL: [0, 0, -80], SR: [0, 0, 80] }]],
+  'Punch combo': [true, [0, AP['Fighting stance']], [0.15, { SR: [90, 0, 0], ER: [0, 0, 0], W: [0, 25, 0] }], [0.3, AP['Fighting stance']], [0.45, { SL: [90, 0, 0], EL: [0, 0, 0], W: [0, -25, 0] }], [0.6, AP['Fighting stance']]],
+  'Sword slash': [false, [0, { SR: [150, 0, 10], W: [0, -15, 0] }], [0.15, { SR: [40, 0, -30], W: [0, 30, 0] }], [0.45, { SR: [90, 0, 0], W: [0, 0, 0] }]],
+  'Kick': [false, [0, {}], [0.15, { HR: [-30, 0, 0], KR: [-70, 0, 0], SL: [0, 0, -30], SR: [0, 0, 30] }], [0.3, { HR: [90, 0, 0], KR: [0, 0, 0], SL: [0, 0, -50], SR: [0, 0, 50], W: [-10, 0, 0] }], [0.65, {}]],
+  'Jump for joy': [true, [0, { HL: [40, 0, 0], HR: [40, 0, 0], KL: [-70, 0, 0], KR: [-70, 0, 0], R: [0, 0, 0, 0, -0.5, 0], SL: [-20, 0, 0], SR: [-20, 0, 0] }], [0.3, { SL: [170, 0, -20], SR: [170, 0, 20], R: [0, 0, 0, 0, 1.4, 0], HL: [0, 0, 0], HR: [0, 0, 0], KL: [-20, 0, 0], KR: [-20, 0, 0] }], [0.6, { HL: [40, 0, 0], HR: [40, 0, 0], KL: [-70, 0, 0], KR: [-70, 0, 0], R: [0, 0, 0, 0, -0.5, 0], SL: [-20, 0, 0], SR: [-20, 0, 0] }]],
+  'Clap': [true, [0, { SL: [80, 0, -35], SR: [80, 0, 35], EL: [30, 0, 0], ER: [30, 0, 0] }], [0.18, { SL: [80, 0, 12], SR: [80, 0, -12], EL: [30, 0, 0], ER: [30, 0, 0] }], [0.36, { SL: [80, 0, -35], SR: [80, 0, 35], EL: [30, 0, 0], ER: [30, 0, 0] }]],
+  'Laugh': [true, [0, { W: [-12, 0, 0], N: [-15, 0, 0], SL: [40, 0, -10], SR: [40, 0, 10], EL: [70, 0, 0], ER: [70, 0, 0] }], [0.2, { W: [6, 0, 0], N: [5, 0, 0] }], [0.4, { W: [-12, 0, 0], N: [-15, 0, 0], SL: [40, 0, -10], SR: [40, 0, 10], EL: [70, 0, 0], ER: [70, 0, 0] }]],
+  'Cheer': [true, [0, { SL: [165, 0, -25], SR: [20, 0, 10], N: [-10, 0, 0] }], [0.35, { SL: [20, 0, -10], SR: [165, 0, 25], N: [-10, 0, 0] }], [0.7, { SL: [165, 0, -25], SR: [20, 0, 10], N: [-10, 0, 0] }]],
+  'Walk': [true, [0, { SL: [38, 0, 0], SR: [-38, 0, 0], EL: [18, 0, 0], ER: [18, 0, 0], HL: [-38, 0, 0], HR: [38, 0, 0], KL: [-10, 0, 0], KR: [-35, 0, 0] }], [0.45, { SL: [-38, 0, 0], SR: [38, 0, 0], EL: [18, 0, 0], ER: [18, 0, 0], HL: [38, 0, 0], HR: [-38, 0, 0], KL: [-35, 0, 0], KR: [-10, 0, 0] }], [0.9, { SL: [38, 0, 0], SR: [-38, 0, 0], EL: [18, 0, 0], ER: [18, 0, 0], HL: [-38, 0, 0], HR: [38, 0, 0], KL: [-10, 0, 0], KR: [-35, 0, 0] }]],
+  'Run': [true, [0, { SL: [65, 0, 0], SR: [-65, 0, 0], EL: [45, 0, 0], ER: [45, 0, 0], HL: [-60, 0, 0], HR: [55, 0, 0], KL: [-15, 0, 0], KR: [-70, 0, 0], W: [-8, 0, 0] }], [0.3, { SL: [-65, 0, 0], SR: [65, 0, 0], EL: [45, 0, 0], ER: [45, 0, 0], HL: [55, 0, 0], HR: [-60, 0, 0], KL: [-70, 0, 0], KR: [-15, 0, 0], W: [-8, 0, 0] }], [0.6, { SL: [65, 0, 0], SR: [-65, 0, 0], EL: [45, 0, 0], ER: [45, 0, 0], HL: [-60, 0, 0], HR: [55, 0, 0], KL: [-15, 0, 0], KR: [-70, 0, 0], W: [-8, 0, 0] }]],
+  'Robot walk': [true, [0, { SL: [25, 0, 0], SR: [-25, 0, 0], EL: [90, 0, 0], ER: [90, 0, 0], HL: [-25, 0, 0], HR: [25, 0, 0], N: [0, 15, 0] }], [0.5, { SL: [-25, 0, 0], SR: [25, 0, 0], EL: [90, 0, 0], ER: [90, 0, 0], HL: [25, 0, 0], HR: [-25, 0, 0], N: [0, -15, 0] }], [1, { SL: [25, 0, 0], SR: [-25, 0, 0], EL: [90, 0, 0], ER: [90, 0, 0], HL: [-25, 0, 0], HR: [25, 0, 0], N: [0, 15, 0] }]],
+  'Zombie walk': [true, [0, { SL: [88, 0, -4], SR: [92, 0, 4], HL: [-18, 0, 0], HR: [18, 0, 0], KR: [-25, 0, 0], N: [12, 0, 10], W: [8, 0, 0] }], [0.6, { SL: [94, 0, -4], SR: [86, 0, 4], HL: [18, 0, 0], HR: [-18, 0, 0], KL: [-25, 0, 0], N: [12, 0, -6], W: [8, 0, 0] }], [1.2, { SL: [88, 0, -4], SR: [92, 0, 4], HL: [-18, 0, 0], HR: [18, 0, 0], KR: [-25, 0, 0], N: [12, 0, 10], W: [8, 0, 0] }]],
+  'Superhero fly': [true, [0, { R: [-70, 0, 0, 0, 0, 0], SR: [170, 0, 0], SL: [0, 0, -10], HL: [-5, 0, 0], HR: [-12, 0, 0], N: [-50, 0, 0] }], [0.8, { R: [-75, 0, 0, 0, 0.25, 0], SR: [172, 0, 0], SL: [-8, 0, -10], HL: [-12, 0, 0], HR: [-5, 0, 0], N: [-50, 0, 0] }], [1.6, { R: [-70, 0, 0, 0, 0, 0], SR: [170, 0, 0], SL: [0, 0, -10], HL: [-5, 0, 0], HR: [-12, 0, 0], N: [-50, 0, 0] }]],
+  'Idle breathing': [true, [0, { SL: [0, 0, -3], SR: [0, 0, 3], N: [0, 0, 0], W: [0, 0, 0] }], [1.5, { SL: [4, 0, -7], SR: [4, 0, 7], N: [-4, 0, 0], W: [-2, 0, 0] }], [3, { SL: [0, 0, -3], SR: [0, 0, 3], N: [0, 0, 0], W: [0, 0, 0] }]],
+  'Push-up': [true, [0, { R: [-80, 0, 0, 0, -1.6, 0], SL: [90, 0, 0], SR: [90, 0, 0], N: [-60, 0, 0] }], [0.6, { R: [-80, 0, 0, 0, -2.2, 0], SL: [60, 0, 0], SR: [60, 0, 0], EL: [70, 0, 0], ER: [70, 0, 0], N: [-60, 0, 0] }], [1.2, { R: [-80, 0, 0, 0, -1.6, 0], SL: [90, 0, 0], SR: [90, 0, 0], N: [-60, 0, 0] }]],
+};
+// Turn a pose (rig-free names) into part names for this rig. Joints this rig doesn't have are skipped.
+function absPoseFor(pose, rig, power = 1) {
+  const map = NZE.ABS_MAP[rig] || NZE.ABS_MAP.R15; const out = {};
+  for (const [k, v] of Object.entries(pose || {})) { const n = map[k] || (rig === 'R6' && k === 'R' && !pose.W ? 'Torso' : null); if (!n) continue; const a = [0, 0, 0, 0, 0, 0]; v.forEach((x, i) => { a[i] = Math.round(x * power * 100) / 100; }); out[n] = a; }
+  return out;
+}
+function makeAnimation(name, rig, speed = 1, power = 1) {
+  const m = ANIM_MAKERS[name]; if (!m) return null; const [loop, ...frames] = m;
+  const sp = Math.max(0.2, speed); const rigK = rig === 'R6' ? 'R6' : 'R15'; const map = NZE.ABS_MAP[rigK];
+  const conv = frames.map(([t, p]) => [t, absPoseFor(p, rigK, power), !Object.keys(p).length]);
+  const all = new Set(); conv.forEach(([, p]) => Object.keys(p).forEach((n) => all.add(n)));
+  let prev = {}; // a joint missing from a frame keeps its last value; an empty frame {} means "stand normally"
+  const keys = conv.map(([t, p, reset]) => { const poses = {}; for (const n of all) poses[n] = (p[n] || (reset ? null : prev[n]) || [0, 0, 0, 0, 0, 0]).slice(); prev = poses; return { t: Math.round(t / sp * 100) / 100, ease: 'Sine', poses }; });
+  return { rig: rigK, length: keys[keys.length - 1].t || 1, loop, priority: 'Action', keys };
+}
+
 const STUDIO_TOOLBOX = [
   { cat: 'Obby', name: 'Kill brick', icon: 'skull', desc: 'Kills players who touch it.', node: () => killNode([0, 0.5, 0]) },
   { cat: 'Obby', name: 'Checkpoint', icon: 'flag', desc: 'Respawn here after dying.', node: () => SN('SpawnLocation', 'Checkpoint', { Position: [0, 0.5, 0], Size: [6, 1, 6], Anchored: true, Color: '#ffcc33', Material: 'SmoothPlastic', Enabled: false }, [SScript('Checkpoint', LUA_CHECKPOINT)]) },
@@ -3836,7 +3896,7 @@ const STUDIO_CSS = `
 .sx-ctab svg{width:14px;height:14px}.sx-ctab .x{width:18px;height:18px;border-radius:4px;display:grid;place-items:center}.sx-ctab .x:hover{background:#3a3b48}
 .sx-stage{flex:1;position:relative;min-height:0;background:#101116}
 .sx-ref{display:inline-block;max-width:90px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;vertical-align:middle;margin-right:4px;color:#9fd0ff}
-.sx-anim{position:absolute;left:8px;right:8px;bottom:8px;height:min(270px,50%);background:rgba(28,29,36,.97);border:1px solid var(--sx-b);border-radius:12px;display:flex;flex-direction:column;z-index:5;box-shadow:0 10px 30px rgba(0,0,0,.45)}
+.sx-anim{position:absolute;left:8px;right:8px;bottom:8px;height:min(300px,56%);background:rgba(28,29,36,.97);border:1px solid var(--sx-b);border-radius:12px;display:flex;flex-direction:column;z-index:5;box-shadow:0 10px 30px rgba(0,0,0,.45)}
 .ae-head{display:flex;align-items:center;gap:8px;padding:6px 8px;border-bottom:1px solid var(--sx-b);flex-wrap:wrap}.ae-head .sp{flex:1}.ae-head svg{width:16px;height:16px}
 .sx-m{color:var(--sx-m);font-size:12px}.ae-head input[type=number]{background:#101116;border:1px solid var(--sx-b);color:#fff;border-radius:6px;padding:2px 4px}
 .ae-body{flex:1;display:flex;min-height:0}
@@ -3850,6 +3910,7 @@ const STUDIO_CSS = `
 .ae-key{position:absolute;top:6px;width:9px;height:9px;background:#ffd23f;transform:translateX(-50%) rotate(45deg);border-radius:2px}.ae-key.cur{background:#ff4d6d;box-shadow:0 0 0 2px #fff}
 .ae-side{width:250px;flex:none;border-left:1px solid var(--sx-b);padding:8px 10px;overflow:auto;display:flex;flex-direction:column;gap:4px}
 .ae-s{display:grid;grid-template-columns:52px 1fr 52px;gap:6px;align-items:center;font-size:12px;color:var(--sx-m)}
+.ae-mk{display:grid;grid-template-columns:1fr 1fr;gap:4px;margin:4px 0}.ae-mk .sx-b{justify-content:flex-start;height:26px;font-size:12px}.ae-mk .sx-b.on{background:var(--sx-acc,#3a7bd5);color:#fff}.ae-s em{font-style:normal;font-size:11px}
 .ae-s input[type=number],.ae-s select{background:#101116;border:1px solid var(--sx-b);color:#fff;border-radius:6px;padding:2px 4px;width:100%}.ae-s select{grid-column:2/4}
 @media (max-width:760px){.ae-side{width:170px}.ae-row>span,.ae-ruler{width:auto}.ae-row>span{width:90px}.ae-ruler{margin-left:90px}}
 .sx-pane{position:absolute;inset:0}
@@ -4213,7 +4274,7 @@ async function pageStudio(m, _q, tok) {
   const ANIM_SLOTS = ['idle', 'walk', 'run', 'jump', 'fall', 'climb', 'sit'];
   const EASES = ['Linear', 'Sine', 'Quad', 'Back', 'Bounce', 'Elastic', 'Constant'];
   let AE = null;
-  function closeAnimEditor() { if (!AE) return; AE.playing = false; AE.pv.restore(); AE.el.remove(); AE = null; }
+  function closeAnimEditor() { if (!AE) return; ed.partHook = null; AE.playing = false; AE.pv.restore(); AE.el.remove(); AE = null; }
   function openAnimEditor(fromAnim) {
     if (testing) return toast('Stop the play test first.', 'err');
     const model = rigOfSel(); if (!model) return toast('Select a rig first. Insert one from AVATAR › R15 Dummy or R6 Dummy.', 'err');
@@ -4224,7 +4285,15 @@ async function pageStudio(m, _q, tok) {
     if (fromAnim && fromAnim.p.AnimationData) { try { const d = JSON.parse(fromAnim.p.AnimationData); if (d && Array.isArray(d.keys)) AE.data = Object.assign(AE.data, d); } catch (_) {} }
     ed.select([model]); try { ed.cam.yaw = 0.55; ed.cam.pitch = 0; ed.focusSelection(); ed.cam.pos = ed.cam.pos.add(new T.V3(0, -3.2, 0)); } catch (_) {}
     renderAnim(); applyAnim();
-    addLog('info', `Animation Editor: ${model.Name} (${pv.type}). Pick a joint, move the time marker, then drag the sliders. Every change makes a keyframe.`);
+    ed.partHook = (part) => {
+      if (!AE || AE.maker || !part.isDescendantOf(AE.model)) return null;
+      const n = part.Name === 'HumanoidRootPart' ? (AE.pv.names.includes('UpperTorso') ? 'UpperTorso' : 'Torso') : part.Name;
+      if (!AE.pv.names.includes(n)) return null;
+      AE.joint = n; AE.playing = false; renderAnim();
+      let v = curPose().slice(); const limb = /Arm|Leg|Hand|Foot/.test(n); const cl = (x) => Math.max(-180, Math.min(180, Math.round(x)));
+      return { move(dx, dy) { v = v.slice(); v[0] = cl(v[0] - dy * 0.7); if (limb) v[2] = cl(v[2] + dx * 0.7); else v[1] = cl(v[1] + dx * 0.7); setJointPose(n, v); }, end() { renderAnim(); } };
+    };
+    addLog('info', `Animation Editor: ${model.Name} (${pv.type}). Easiest: click Animation maker. Or drag an arm or leg on the dummy to pose it, or pick a ready-made pose. Every change makes a keyframe.`);
   }
   const keyAt = (t) => AE.data.keys.find((k) => Math.abs(k.t - t) < 0.02);
   const curPose = () => (AE.pv.sample(AE.data, AE.t)[AE.joint] || [0, 0, 0, 0, 0, 0]);
@@ -4238,14 +4307,32 @@ async function pageStudio(m, _q, tok) {
         <button class="sx-b" data-ae="play">${ic(A.playing ? 'pause' : 'play')}${A.playing ? 'Pause' : 'Play'}</button>
         <label class="sx-m">Length <input type="number" min="0.1" max="30" step="0.1" value="${d.length}" data-ae-len style="width:56px"> s</label>
         <label class="sx-m"><input type="checkbox" data-ae-loop ${d.loop ? 'checked' : ''}> Loop</label>
+        <button class="sx-b pri" data-ae="maker">${ic('wand-sparkles')}Animation maker</button><button class="sx-b" data-ae="poses">${ic('person-standing')}Poses</button>
         <button class="sx-b" data-ae="load">${ic('folder-open')}Load</button><button class="sx-b" data-ae="save">${ic('save')}Save</button><button class="sx-b pri" data-ae="use">${ic('footprints')}Use in game</button>
         <button class="sx-ib" data-ae="close" title="Close the Animation Editor" aria-label="Close">${ic('x')}</button></div>
       <div class="ae-body"><div class="ae-list"><div class="ae-ruler" data-ruler>${Array.from({ length: Math.floor(d.length / 0.5) + 1 }, (_, i) => `<em style="left:${i * 0.5 * W_}%">${i * 0.5}</em>`).join('')}<i class="ae-time" style="left:${A.t * W_}%"></i></div>${rows}</div>
-        <div class="ae-side"><b>${esc(A.joint)}</b><span class="sx-m">at ${A.t.toFixed(2)} s ${k && k.poses[A.joint] ? '· keyframe' : ''}</span>
+        ${A.maker ? `<div class="ae-side"><b>Animation maker</b><span class="sx-m">Pick one. It plays right away on the dummy.</span>
+          <div class="ae-mk">${Object.keys(ANIM_MAKERS).map((n) => `<button class="sx-b ${A.maker.name === n ? 'on' : ''}" data-mk="${esc(n)}">${esc(n)}</button>`).join('')}</div>
+          <label class="ae-s"><span>Speed</span><input type="range" min="0.3" max="2.5" step="0.05" value="${A.maker.speed}" data-mks="speed"><em>${A.maker.speed.toFixed(2)}×</em></label>
+          <label class="ae-s"><span>Power</span><input type="range" min="0.2" max="1.6" step="0.05" value="${A.maker.power}" data-mks="power"><em>${Math.round(A.maker.power * 100)}%</em></label>
+          <button class="sx-b pri" data-ae="mkdone" style="margin-top:6px">${ic('check')}Done — keep it</button><span class="sx-m">You can still fine-tune it afterwards.</span></div>` : `<div class="ae-side"><b>${esc(A.joint)}</b><span class="sx-m">at ${A.t.toFixed(2)} s ${k && k.poses[A.joint] ? '· keyframe' : ''}</span>
           ${slider(0, 'Turn X', -180, 180, 1)}${slider(1, 'Turn Y', -180, 180, 1)}${slider(2, 'Turn Z', -180, 180, 1)}${slider(3, 'Move X', -3, 3, 0.05)}${slider(4, 'Move Y', -3, 3, 0.05)}${slider(5, 'Move Z', -3, 3, 0.05)}
           <label class="ae-s"><span>Easing</span><select data-ae-ease>${EASES.map((e) => `<option ${k && k.ease === e ? 'selected' : ''}>${e}</option>`).join('')}</select></label>
-          <div class="row" style="gap:6px;margin-top:6px"><button class="sx-b" data-ae="delkey" ${k && k.poses[A.joint] ? '' : 'disabled'}>${ic('trash-2')}Delete key</button><button class="sx-b" data-ae="zero">${ic('rotate-ccw')}Reset joint</button></div></div></div>`;
+          <div class="row" style="gap:6px;margin-top:6px"><button class="sx-b" data-ae="delkey" ${k && k.poses[A.joint] ? '' : 'disabled'}>${ic('trash-2')}Delete key</button><button class="sx-b" data-ae="zero">${ic('rotate-ccw')}Reset joint</button></div>
+          <div class="row wrap" style="gap:6px;margin-top:4px"><button class="sx-b" data-ae="copy" title="Copy the whole pose at this time">${ic('copy')}Copy pose</button><button class="sx-b" data-ae="paste" ${A.clip ? '' : 'disabled'}>${ic('clipboard-paste')}Paste</button><button class="sx-b" data-ae="mirror" title="Swap left and right">${ic('flip-horizontal-2')}Mirror</button></div>
+          <span class="sx-m" style="margin-top:4px">Tip: drag an arm, leg or the head on the dummy to pose it.</span></div>`}</div>`;
     icons();
+  }
+  function keyNow() { const A = AE; let k = keyAt(A.t); if (!k) { k = { t: Math.round(A.t * 100) / 100, ease: 'Sine', poses: {} }; A.data.keys.push(k); A.data.keys.sort((a, b) => a.t - b.t); } return k; }
+  function setJointPose(n, v) { keyNow().poses[n] = v.slice(); applyAnim(); }
+  function setFullPose(map) { const k = keyNow(); for (const n of AE.pv.names) k.poses[n] = (map[n] || [0, 0, 0, 0, 0, 0]).slice(); applyAnim(); renderAnim(); }
+  const fullPoseNow = () => { const s = AE.pv.sample(AE.data, AE.t); const o = {}; for (const n of AE.pv.names) o[n] = (s[n] || [0, 0, 0, 0, 0, 0]).slice(); return o; };
+  const rigKey = () => (AE.pv.type === 'R6' ? 'R6' : 'R15');
+  function runMaker() { const M = AE.maker; const d = makeAnimation(M.name, rigKey(), M.speed, M.power); if (!d) return; AE.data = d; AE.bound = AE.bound || null; AE.t = 0; if (!AE.playing) startPlay(); }
+  function startPlay() {
+    const A = AE; A.playing = true; let last = performance.now();
+    const step = (now) => { if (!AE || !AE.playing || AE !== A) return; A.t += (now - last) / 1000; last = now; if (A.t > A.data.length) { if (A.data.loop || A.maker) A.t = A.data.length ? A.t % A.data.length : 0; else { A.t = A.data.length; A.playing = false; renderAnim(); } } applyAnim(); const tm = A.el.querySelector('.ae-time'); if (tm) tm.style.left = (A.t / A.data.length * 100) + '%'; if (A.playing) requestAnimationFrame(step); };
+    requestAnimationFrame(step);
   }
   function setPoseValue(i, val) {
     const A = AE; let k = keyAt(A.t);
@@ -4255,6 +4342,7 @@ async function pageStudio(m, _q, tok) {
   }
   Q('#sxStage').addEventListener('input', (e) => {
     if (!AE || !AE.el.contains(e.target)) return; const t = e.target;
+    if (t.dataset.mks && AE.maker) { AE.maker[t.dataset.mks] = +t.value; const em = t.parentElement.querySelector('em'); if (em) em.textContent = t.dataset.mks === 'speed' ? (+t.value).toFixed(2) + '×' : Math.round(+t.value * 100) + '%'; runMaker(); return; }
     if (t.dataset.ax !== undefined) { setPoseValue(+t.dataset.ax, +t.value); const n = AE.el.querySelector(`[data-axn="${t.dataset.ax}"]`); if (n) n.value = t.value; }
   });
   Q('#sxStage').addEventListener('change', (e) => {
@@ -4272,10 +4360,17 @@ async function pageStudio(m, _q, tok) {
     if (key) { A.t = +key.dataset.kt; if (row) A.joint = row.dataset.joint; renderAnim(); applyAnim(); return; }
     if (track) { const r = track.getBoundingClientRect(); A.t = Math.round(Math.max(0, Math.min(1, (e.clientX - r.left) / r.width)) * A.data.length * 20) / 20; if (row) A.joint = row.dataset.joint; renderAnim(); applyAnim(); return; }
     if (row) { A.joint = row.dataset.joint; renderAnim(); return; }
+    const mk = e.target.closest('[data-mk]'); if (mk && A.maker) { A.maker.name = mk.dataset.mk; runMaker(); renderAnim(); return; }
     const b = e.target.closest('[data-ae]'); if (!b) return;
     const act = b.dataset.ae;
     if (act === 'close') closeAnimEditor();
-    else if (act === 'play') { A.playing = !A.playing; let last = performance.now(); const step = (now) => { if (!AE || !AE.playing || AE !== A) return; A.t += (now - last) / 1000; last = now; if (A.t > A.data.length) { if (A.data.loop) A.t %= A.data.length; else { A.t = A.data.length; A.playing = false; renderAnim(); } } applyAnim(); const tm = A.el.querySelector('.ae-time'); if (tm) tm.style.left = (A.t / A.data.length * 100) + '%'; if (A.playing) requestAnimationFrame(step); }; renderAnim(); requestAnimationFrame(step); }
+    else if (act === 'play') { if (A.playing) A.playing = false; else { if (A.t >= A.data.length) A.t = 0; startPlay(); } renderAnim(); }
+    else if (act === 'maker') { A.maker = A.maker || { name: 'Party dance', speed: 1, power: 1 }; runMaker(); renderAnim(); }
+    else if (act === 'mkdone') { A.maker = null; A.playing = false; A.t = 0; applyAnim(); renderAnim(); addLog('ok', 'Animation made. Click Use in game or Save to keep it. You can still drag body parts to change any keyframe.'); }
+    else if (act === 'poses') menuAt(b, Object.keys(ANIM_POSES).map((n) => [n, 'person-standing', () => { if (!AE) return; AE.maker = null; AE.playing = false; setFullPose(absPoseFor(ANIM_POSES[n], rigKey())); addLog('ok', `Pose “${n}” set at ${AE.t.toFixed(2)} s. Move the time marker and pick another pose, then press Play.`); }]));
+    else if (act === 'copy') { A.clip = fullPoseNow(); renderAnim(); toast('Pose copied. Move the time marker, then Paste.'); }
+    else if (act === 'paste') { if (A.clip) setFullPose(A.clip); }
+    else if (act === 'mirror') { const cur = fullPoseNow(); const out = {}; const swap = (n) => (n.includes('Left') ? n.replace('Left', 'Right') : n.includes('Right') ? n.replace('Right', 'Left') : n); for (const n of A.pv.names) { const v = cur[swap(n)] || [0, 0, 0, 0, 0, 0]; out[n] = [v[0], -v[1], -v[2], -v[3], v[4], v[5]]; } setFullPose(out); }
     else if (act === 'delkey') { const k = keyAt(A.t); if (k) { delete k.poses[A.joint]; if (!Object.keys(k.poses).length) A.data.keys = A.data.keys.filter((x) => x !== k); } renderAnim(); applyAnim(); }
     else if (act === 'zero') { for (let i = 0; i < 6; i++) setPoseValue(i, 0); renderAnim(); }
     else if (act === 'load') {
@@ -10126,6 +10221,7 @@ function createEditor(host, data, cb = {}) {
     if (e.button === 2) { rDrag = true; canvas.setPointerCapture(e.pointerId); return; }
     if (e.button === 1) { mDrag = true; canvas.setPointerCapture(e.pointerId); e.preventDefault(); return; }
     if (e.button !== 0) return;
+    if (ed.partHook) { const ph = pickPart(x, y); const cbk = ph && ed.partHook(ph.part, e); if (cbk) { canvas.setPointerCapture(e.pointerId); drag = { kind: 'hook', cb: cbk }; return; } }
     const r = rayTo(x, y); const gz = gizmo();
     const h = gz && r && pickHandle(r, gz);
     if (h) {
@@ -10151,6 +10247,7 @@ function createEditor(host, data, cb = {}) {
     const dx = e.clientX - last[0], dy = e.clientY - last[1]; last = [e.clientX, e.clientY];
     if (rDrag) { ed.cam.yaw -= dx * 0.006; ed.cam.pitch = Math.max(-1.55, Math.min(1.55, ed.cam.pitch - dy * 0.006)); return; }
     if (mDrag) { const m = camRot(); const sp = 0.05 * Math.max(1, ed.cam.pos.y / 20); ed.cam.pos = ed.cam.pos.add(M3.apply(m, new V3(-dx * sp, dy * sp, 0))); return; }
+    if (drag && drag.kind === 'hook') { if (drag.cb.move) drag.cb.move(dx, dy, e); return; }
     if (!drag || drag.kind === 'none') { hover(e); return; }
     const [x, y] = cxy(e); const r = rayTo(x, y); if (!r) return;
     if (drag.kind === 'surface') {
@@ -10192,6 +10289,7 @@ function createEditor(host, data, cb = {}) {
   });
   const endDrag = (e) => {
     if (e.button === 2) rDrag = false; if (e.button === 1) mDrag = false;
+    if (drag && drag.kind === 'hook') { const c = drag.cb; drag = null; if (c.end) c.end(); return; }
     if (drag && drag.moved && drag.before) { ed.undo.push(drag.before); if (ed.undo.length > 80) ed.undo.shift(); ed.redo = []; ed.dirty = true; if (cb.onDirty) cb.onDirty(); if (cb.onSelect) cb.onSelect(); }
     drag = null;
   };
@@ -10329,7 +10427,7 @@ const NZE = {
   createEditor, bootPlay, CLS, propsOf, eventsOf, CREATABLE, ENUM_DEF, BRICK, isA,
   serialize, deserialize, makeDataModel, serializeDataModel, countNodes,
   types: { V3, V2, C3, UD2, UD, CF, M3 }, Inst, isPart,
-  resolveRefs, rigPreview, dummyNode, accessoryFromParts, builtinAnim, ACC_ATTACH, BUILTIN_ANIMS, EMOTES, compileAnim, RIGS,
+  ABS_MAP, resolveRefs, rigPreview, dummyNode, accessoryFromParts, builtinAnim, ACC_ATTACH, BUILTIN_ANIMS, EMOTES, compileAnim, RIGS,
   createAvatarView, clothingTemplate, templateGuide, sanitizeLook, FACE_KEYS, ACC_PRESETS, drawFaceKey, CLOTH_W, CLOTH_H, LOOK_DEFAULT,
 };
 if (typeof window !== 'undefined') window.NZE = NZE;
