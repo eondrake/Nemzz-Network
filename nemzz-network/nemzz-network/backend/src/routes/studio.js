@@ -1,7 +1,8 @@
 'use strict';
 /**
  * Nemzz Studio: save 3D game projects, publish them as playable games, and store per-player game saves.
- * Project data is a JSON tree of instances (parts, scripts, GUI). Scripts never run on the server;
+ * Project data is a JSON tree of instances (parts, scripts, GUI) for 3D games ("nemzz-studio"), or scenes, objects
+ * and event sheets for 2D games ("nemzz-2d"). Scripts and events never run on the server;
  * they run in the player's browser inside a sandboxed frame.
  */
 const express = require('express');
@@ -25,7 +26,23 @@ function countNodes(node, depth = 0) {
   return n;
 }
 /** Checks the shape and size of a project's data. Returns the JSON text to store. */
+function countEvents(list, depth = 0) {
+  if (!Array.isArray(list)) return 0;
+  if (depth > 30) throw bad('Your events are nested too deeply.');
+  let n = 0; for (const e of list) { n++; if (e && typeof e === 'object') n += countEvents(e.subs, depth + 1) + countEvents(e.events, depth + 1); }
+  return n;
+}
+function check2D(data) {
+  if (!Array.isArray(data.scenes) || !data.scenes.length || data.scenes.length > 100 || !Array.isArray(data.objects) || data.objects.length > 1000) throw bad('This 2D game is missing its scenes or objects.');
+  const text = JSON.stringify(data);
+  if (text.length > MAX_BYTES) throw bad(`This game is too big to save (${(text.length / 1e6).toFixed(1)} MB, max 2.5 MB). Use smaller pictures or fewer objects.`);
+  let n = 0;
+  for (const s of data.scenes) { if (!s || typeof s !== 'object' || typeof s.name !== 'string') throw bad('A scene has no name.'); n += (Array.isArray(s.instances) ? s.instances.length : 0) + countEvents(s.events); }
+  if (n > MAX_NODES) throw bad(`This game has too many objects and events (${n}, max ${MAX_NODES}).`);
+  return text;
+}
 function checkData(data) {
+  if (data && typeof data === 'object' && data.format === 'nemzz-2d') return check2D(data);
   if (!data || typeof data !== 'object' || Array.isArray(data) || data.format !== 'nemzz-studio' || typeof data.services !== 'object' || !data.services) {
     throw bad('Project data is not a Nemzz Studio game.');
   }
@@ -37,7 +54,7 @@ function checkData(data) {
   return text;
 }
 const presentProject = (r, withData) => ({
-  id: r.id, title: r.title, thumbnailUrl: r.thumbnail_url, gameId: r.game_id, gameSlug: r.game_slug || null,
+  id: r.id, title: r.title, kind: (r.format || (r.data && r.data.format)) === 'nemzz-2d' ? '2d' : '3d', thumbnailUrl: r.thumbnail_url, gameId: r.game_id, gameSlug: r.game_slug || null,
   createdAt: r.created_at, updatedAt: r.updated_at, ...(withData ? { data: r.data } : {}),
 });
 async function loadOwn(req) {
@@ -52,7 +69,7 @@ router.use(express.json({ limit: '3mb' }));
 
 // ---------- projects ----------
 router.get('/projects', requireAuth, ah(async (req, res) => {
-  const rows = await db.many(`SELECT sp.id, sp.title, sp.thumbnail_url, sp.game_id, sp.created_at, sp.updated_at, g.slug AS game_slug
+  const rows = await db.many(`SELECT sp.id, sp.title, sp.data->>'format' AS format, sp.thumbnail_url, sp.game_id, sp.created_at, sp.updated_at, g.slug AS game_slug
     FROM studio_projects sp LEFT JOIN games g ON g.id = sp.game_id WHERE sp.owner_id = $1 ORDER BY sp.updated_at DESC`, [req.user.id]);
   res.json({ projects: rows.map((r) => presentProject(r)) });
 }));
