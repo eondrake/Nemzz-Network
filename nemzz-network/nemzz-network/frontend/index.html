@@ -826,6 +826,7 @@ function connectSocket() {
     'game_room:update', 'game_room:message', 'game_room:started', 'game_room:left', 'game:relay', 'session:ready'];
   relay.forEach((ev) => socket.on(ev, (p) => bus.emit(ev, p)));
   socket.on('notification:new', onNotification);
+  Calls.attach(socket);
   socket.on('friends:changed', () => { refreshFriends(); bus.emit('friends:changed'); });
   socket.on('presence:update', onPresence);
   socket.on('announcement:new', (a) => toast(a.body || '', 'info', { title: a.title, timeout: 9000 }));
@@ -2138,6 +2139,7 @@ async function openConversation(convId, tok, onRead) {
     <div class="chat-head"><a class="btn sm icon ghost" href="#/messages" aria-label="Back to conversations" style="${matchMedia('(max-width:980px)').matches ? '' : 'display:none'}">${ic('arrow-left')}</a>
       <a href="#/profile/${esc(other.username)}">${avatar(other, 40, other.online)}</a>
       <div class="grow"><a href="#/profile/${esc(other.username)}"><b>${userName(other)}</b></a><div class="tiny muted" id="otherStatus">${other.online ? 'Online' : 'Offline'}</div></div>
+      ${info.canMessage ? `<button class="btn sm icon ghost" id="callVoice" title="Voice call" aria-label="Voice call">${ic('phone')}</button><button class="btn sm icon ghost" id="callVideo" title="Video call" aria-label="Video call">${ic('video')}</button>` : ''}
       <div style="position:relative"><button class="btn sm icon ghost" id="convMenuBtn" aria-label="Conversation options">${ic('ellipsis-vertical')}</button>
         <div class="dropdown hidden" id="convMenu"><a href="#/profile/${esc(other.username)}">${ic('circle-user-round')}View profile</a>
           <button id="cmReport">${ic('flag')}Report player</button><button id="cmBlock">${ic('ban')}Block player</button></div></div></div>
@@ -2148,6 +2150,7 @@ async function openConversation(convId, tok, onRead) {
   icons();
   const box = $('#msgs');
   $('#convMenuBtn').onclick = (e) => { e.stopPropagation(); $('#convMenu').classList.toggle('hidden'); };
+  if ($('#callVoice')) { $('#callVoice').onclick = () => Calls.start(convId, other, false); $('#callVideo').onclick = () => Calls.start(convId, other, true); }
   const closeMenu = () => $('#convMenu')?.classList.add('hidden');
   document.addEventListener('click', closeMenu);
   onCleanup(() => document.removeEventListener('click', closeMenu));
@@ -4415,38 +4418,49 @@ async function pageStudio(m, _q, tok) {
     addLog('ok', `Everyone in your game now uses this as their ${slot} animation (StarterCharacterScripts › Animate › ${slot}). Press Play to try it.`);
   }
   // --- UGC accessory from Studio ---
-  async function publishAccessory() {
+  const BODY_TYPES = [['head', 'Head'], ['torso', 'Torso'], ['leftArm', 'Left arm'], ['rightArm', 'Right arm'], ['leftLeg', 'Left leg'], ['rightLeg', 'Right leg']];
+  async function publishAccessory(startType) {
     const parts = sel().flatMap((i) => (NZE.isPart(i) ? [i] : i.descendants ? i.descendants().filter(NZE.isPart) : []));
     let dummy = null; for (const m of W().S.Workspace.children) if (isRig(m)) { dummy = m; break; }
-    if (!dummy) return toast('Insert a Dummy first (AVATAR › R15 Dummy), build your hat or accessory on it, then select your parts.', 'err');
+    if (!dummy) return toast('Insert a Dummy first (AVATAR › R15 Dummy), build on it, then select your parts.', 'err');
     const mine = parts.filter((p) => !(p.isDescendantOf(dummy) && NZE.RIGS[dummy.find('UpperTorso') ? 'R15' : 'R6'].parts[p.Name]));
-    if (!mine.length) return toast('Select the parts of your accessory (not the dummy itself).', 'err');
-    if (mine.length > 40) return toast('Accessories can have up to 40 parts.', 'err');
-    const pick = (attach) => NZE.accessoryFromParts(dummy, mine, attach);
-    let acc = pick(null); if (!acc) return toast('Could not read those parts.', 'err');
+    if (mine.length > 40) return toast('Up to 40 parts.', 'err');
+    const accAttach = mine.length ? (NZE.accessoryFromParts(dummy, mine, null) || {}).attach || 'Head' : 'Head';
+    let type = startType || (mine.length ? (accAttach === 'Head' ? 'hat' : 'accessory') : 'head');
     openModal({
-      title: 'Publish accessory to the Catalog',
+      title: 'Publish to the Catalog',
       body: `<div class="stack" style="gap:12px">
-        <p class="small muted">Your ${mine.length} part${mine.length > 1 ? 's' : ''} will follow the dummy’s body part you choose. Everyone can get it for free.</p>
-        <label class="field">Name<input class="input" id="paName" maxlength="60" placeholder="Cool hat"></label>
+        <p class="small muted" id="paInfo"></p>
+        <label class="field">What is it?<select class="input" id="paType"><optgroup label="Wear on top"><option value="hat">Hat</option><option value="accessory">Accessory</option></optgroup><optgroup label="Replace a body part">${BODY_TYPES.map(([k, l]) => `<option value="${k}">${l}</option>`).join('')}</optgroup></select></label>
+        <label class="field" id="paAtF">Attach to<select class="input" id="paAt">${NZE.ACC_ATTACH.map((a) => `<option ${a === accAttach ? 'selected' : ''}>${a}</option>`).join('')}</select></label>
+        <label class="check" id="paHideF"><input type="checkbox" id="paHide" checked>Hide the normal body part (turn this off to add on top of it)</label>
+        <label class="field">Name<input class="input" id="paName" maxlength="60" placeholder="My cool part"></label>
         <label class="field">Description<input class="input" id="paDesc" maxlength="500"></label>
-        <div class="grid" style="grid-template-columns:1fr 1fr;gap:12px">
-          <label class="field">Type<select class="input" id="paType"><option value="hat">Hat</option><option value="accessory">Accessory</option></select></label>
-          <label class="field">Attach to<select class="input" id="paAt">${NZE.ACC_ATTACH.map((a) => `<option ${a === acc.attach ? 'selected' : ''}>${a}</option>`).join('')}</select></label></div>
         <label class="check"><input type="checkbox" id="paRights">I made this, and it follows the community rules.</label>
         <div class="form-msg err" id="paMsg"></div></div>`,
       foot: `<button class="btn ghost" data-close>Cancel</button><button class="btn primary" id="paGo">${ic('crown')}Publish</button>`,
       onMount(mo, close) {
-        $('#paType', mo).value = acc.attach === 'Head' ? 'hat' : 'accessory';
+        const sync = () => {
+          type = $('#paType', mo).value; const body = BODY_TYPES.some(([k]) => k === type);
+          $('#paAtF', mo).style.display = body ? 'none' : ''; $('#paHideF', mo).style.display = body ? '' : 'none';
+          $('#paInfo', mo).textContent = body
+            ? (mine.length ? `Your ${mine.length} part${mine.length > 1 ? 's' : ''} become a new ${BODY_TYPES.find(([k]) => k === type)[1].toLowerCase()}. Build it around the dummy’s ${BODY_TYPES.find(([k]) => k === type)[1].toLowerCase()} (it moves with that limb).` : `No parts selected: this makes an empty ${BODY_TYPES.find(([k]) => k === type)[1].toLowerCase()} (like Headless).`)
+            : `Your ${mine.length} part${mine.length > 1 ? 's' : ''} will follow the dummy’s body part you choose.`;
+        };
+        $('#paType', mo).value = type; $('#paType', mo).onchange = sync; sync();
         $('#paGo', mo).onclick = async (e) => {
           const msg = $('#paMsg', mo); const name = $('#paName', mo).value.trim();
           if (!name) { msg.textContent = 'Give it a name.'; return; }
           if (!$('#paRights', mo).checked) { msg.textContent = 'Please confirm you made it.'; return; }
-          acc = pick($('#paAt', mo).value); e.target.disabled = true; msg.textContent = '';
+          const body = BODY_TYPES.some(([k]) => k === type);
+          let data;
+          if (body) { const hide = $('#paHide', mo).checked; if (!mine.length && !hide) { msg.textContent = 'Select some parts, or hide the normal body part.'; return; } data = NZE.bodyPartFromParts(dummy, mine, type, hide); }
+          else { if (!mine.length) { msg.textContent = 'Select the parts of your hat or accessory first.'; return; } data = NZE.accessoryFromParts(dummy, mine, $('#paAt', mo).value); }
+          e.target.disabled = true; msg.textContent = '';
           try {
-            const r = await api('/api/avatar/items', { method: 'POST', body: { type: $('#paType', mo).value, name, description: $('#paDesc', mo).value, data: acc } });
+            const r = await api('/api/avatar/items', { method: 'POST', body: { type, name, description: $('#paDesc', mo).value, data } });
             close(); addLog('ok', `Published “${r.item.name}” to the Catalog. It’s in your inventory — wear it from the Avatar page.`);
-            openModal({ title: 'Accessory published!', body: `<p class="muted">“${esc(r.item.name)}” is in the Catalog now, and it’s already yours.</p>`, foot: `<button class="btn ghost" data-close>Keep building</button><a class="btn primary" href="#/catalog/item/${r.item.id}" target="_blank">${ic('shopping-bag')}See it in the Catalog</a>` });
+            openModal({ title: 'Published!', body: `<p class="muted">“${esc(r.item.name)}” is in the Catalog now, and it’s already yours.</p>`, foot: `<button class="btn ghost" data-close>Keep building</button><a class="btn primary" href="#/avatar?tab=${body ? 'parts' : 'acc'}" target="_blank">${ic('shirt')}Wear it</a>` });
           } catch (err) { msg.textContent = err.message || 'Could not publish.'; e.target.disabled = false; }
         };
       },
@@ -4488,7 +4502,7 @@ async function pageStudio(m, _q, tok) {
     else if (rtab === 'avatar') h = group('Rig builder', tool('dummy:R15', 'person-standing', 'R15 Dummy', 'Insert a 15-part dummy') + tool('dummy:R6', 'person-standing', 'R6 Dummy', 'Insert a classic 6-part dummy'))
       + group('Animation', tool('animed', 'clapperboard', 'Animation Editor', 'Select a dummy, then open the Animation Editor') + tool('ins:Animation', 'film', 'Animation'))
       + group('Character', tool('startchar', 'user-cog', 'StarterCharacter', 'Use the selected model as everyone’s character in this game') + tool('bodytype', 'users', 'Body type', 'R15, R6 or the player’s choice'))
-      + group('UGC', tool('pubacc', 'crown', 'Publish accessory', 'Build a hat or accessory on a dummy, select your parts, then publish it to the Catalog'));
+      + group('UGC', tool('pubacc', 'crown', 'Publish accessory', 'Build a hat or accessory on a dummy, select your parts, then publish it to the Catalog') + tool('pubbody', 'person-standing', 'Publish body part', 'Make your own head, torso, arms or legs: build around the dummy’s limb, select your parts, publish'));
     else if (rtab === 'ui') h = group('Containers', tool('ins:ScreenGui', 'monitor', 'ScreenGui') + tool('ins:Frame', 'square', 'Frame') + tool('ins:ScrollingFrame', 'scroll', 'Scrolling') + tool('ins:BillboardGui', 'tag', 'Billboard'))
       + group('Elements', tool('ins:TextLabel', 'type', 'TextLabel') + tool('ins:TextButton', 'mouse-pointer-click', 'TextButton') + tool('ins:TextBox', 'text-cursor-input', 'TextBox') + tool('ins:ImageLabel', 'image', 'ImageLabel'))
       + group('Style', tool('ins:UICorner', 'square-round-corner', 'Corner') + tool('ins:UIStroke', 'pen-line', 'Stroke') + tool('ins:UIPadding', 'square-dashed', 'Padding') + tool('ins:UIListLayout', 'list', 'List') + tool('ins:UIGridLayout', 'layout-grid', 'Grid') + tool('ins:UIGradient', 'blend', 'Gradient'))
@@ -4524,6 +4538,7 @@ async function pageStudio(m, _q, tok) {
     if (t.startsWith('dummy:')) { addDummy(t.slice(6)); return; }
     if (t === 'animed') { openAnimEditor(); return; }
     if (t === 'pubacc') { publishAccessory(); return; }
+    if (t === 'pubbody') { publishAccessory('head'); return; }
     if (t === 'startchar') { setStarterCharacter(); return; }
     if (t === 'bodytype') { menuAt(btn, [['Player’s choice', 'users', 'PlayerChoice'], ['Always R15', 'person-standing', 'R15'], ['Always R6', 'box', 'R6']].map(([l, i, v]) => [l + (W().S.StarterPlayer.p.AvatarType === v ? ' ✓' : ''), i, () => { ed.setPropMany([W().S.StarterPlayer], 'AvatarType', v); addLog('ok', `Body type: ${l}.`); }])); return; }
     switch (t) {
@@ -5050,10 +5065,12 @@ async function mediaDataUrl(u) {
 }
 const PLAIN_LOOK = { colors: { head: '#d6d6de', torso: '#b9b9c6', leftArm: '#d6d6de', rightArm: '#d6d6de', leftLeg: '#9d9dab', rightLeg: '#9d9dab' }, face: 'smile', shirt: null, tshirt: null, pants: null, accessories: [] };
 const accOf = (it) => (it.data && Array.isArray(it.data.parts) ? { attach: it.data.attach, parts: it.data.parts } : { preset: it.data.preset, colors: it.data.colors || [] });
+const BODY_SLOT_NAMES = { head: 'Head', torso: 'Torso', leftArm: 'Left arm', rightArm: 'Right arm', leftLeg: 'Left leg', rightLeg: 'Right leg' };
 const lookWithItem = (base, it) => {
   const l = JSON.parse(JSON.stringify(base || PLAIN_LOOK));
   if (['shirt', 'tshirt', 'pants'].includes(it.type)) l[it.type] = it.imageUrl;
   else if (it.type === 'face') l.face = it.data.face;
+  else if (BODY_SLOT_NAMES[it.type]) l.bodyParts = { [it.type]: { hide: it.data.hide !== false, parts: it.data.parts || [] } };
   else l.accessories = [accOf(it)];
   return l;
 };
@@ -5085,7 +5102,7 @@ function fillThumbs(root) {
   });
 }
 const itemMini = (it) => esc(JSON.stringify({ id: it.id, type: it.type, imageUrl: it.imageUrl, data: it.data }));
-const TYPE_LABEL = { shirt: 'Shirt', tshirt: 'T-Shirt', pants: 'Pants', hat: 'Hat', accessory: 'Accessory', face: 'Face' };
+const TYPE_LABEL = { shirt: 'Shirt', tshirt: 'T-Shirt', pants: 'Pants', hat: 'Hat', accessory: 'Accessory', face: 'Face', head: 'Head', torso: 'Torso', leftArm: 'Left arm', rightArm: 'Right arm', leftLeg: 'Left leg', rightLeg: 'Right leg' };
 
 // =====================================================================
 // AVATAR EDITOR (#/avatar)
@@ -5096,7 +5113,7 @@ async function pageAvatar(_m, q, tok) {
   const [me, inv] = await Promise.all([api('/api/avatar/me'), api('/api/avatar/inventory')]);
   if (!alive(tok)) return;
   const NZE = getEngine();
-  let av = me.avatar; let tab = q.get('tab') || 'body'; let part = 'torso'; let dirty = false;
+  let av = me.avatar; let tab = q.get('tab') || 'body'; let part = 'torso'; let slot = 'head'; let dirty = false;
   const items = inv.items; const byId = new Map(items.map((i) => [i.id, i]));
   view(`<div class="page-head"><div><h1>Avatar</h1><p>Make your character look the way you want. It’s how other players see you in Nemzz Studio games.</p></div>
       <div class="row wrap" style="gap:8px"><a class="btn" href="#/catalog">${ic('shopping-bag')}Catalog</a><a class="btn" href="#/catalog/create">${ic('paintbrush')}Make clothes</a><button class="btn primary" id="avSave">${ic('save')}Save avatar</button></div></div>
@@ -5113,12 +5130,13 @@ async function pageAvatar(_m, q, tok) {
     for (const k of ['shirt', 'tshirt', 'pants']) { const i = av[k] && byId.get(av[k]); l[k] = i ? i.imageUrl : null; }
     l.accessories = av.accessories.map((id) => byId.get(id)).filter(Boolean).map(accOf);
     l.body = av.body === 'R6' ? 'R6' : 'R15';
+    l.bodyParts = {}; for (const [s, id] of Object.entries(av.bodyParts || {})) { const i = byId.get(id); if (i && i.type === s) l.bodyParts[s] = { hide: i.data.hide !== false, parts: i.data.parts || [] }; }
     return l;
   };
   const viewer = NZE.createAvatarView($('#avStage'), look(), { loadImage: loadMediaImage });
   onCleanup(() => viewer && viewer.destroy());
   const changed = () => { dirty = true; if (viewer) viewer.setLook(look()); };
-  const TABS = [['body', 'palette', 'Body'], ['face', 'smile', 'Faces'], ['shirt', 'shirt', 'Shirts'], ['tshirt', 'shirt', 'T-Shirts'], ['pants', 'columns-2', 'Pants'], ['acc', 'crown', 'Hats & more']];
+  const TABS = [['body', 'palette', 'Body'], ['face', 'smile', 'Faces'], ['shirt', 'shirt', 'Shirts'], ['tshirt', 'shirt', 'T-Shirts'], ['pants', 'columns-2', 'Pants'], ['acc', 'crown', 'Hats & more'], ['parts', 'person-standing', 'Body parts']];
   const SKIN = ['#ffcc99', '#f5cd30', '#e0ac69', '#c68642', '#8d5524', '#5c3a21', '#f2f3f3', '#a3a2a5'];
   const PARTS = [['head', 'Head'], ['torso', 'Torso'], ['leftArm', 'Left arm'], ['rightArm', 'Right arm'], ['leftLeg', 'Left leg'], ['rightLeg', 'Right leg']];
   function render() {
@@ -5134,6 +5152,14 @@ async function pageAvatar(_m, q, tok) {
         <div class="small muted" style="margin-bottom:8px">Color for: <b>${esc(PARTS.find((p) => p[0] === part)[1])}</b></div>
         <div class="av-sw">${Object.entries(NZE.BRICK).map(([n, c]) => `<button style="background:${c}" data-col="${c}" title="${esc(n)}"></button>`).join('')}</div>
         <label class="row small" style="gap:10px;margin-top:12px">Custom <input type="color" id="avCustom" value="${esc(av.colors[part])}"></label>`;
+    } else if (tab === 'parts') {
+      av.bodyParts = av.bodyParts || {}; const list = items.filter((i) => i.type === slot); const curId = av.bodyParts[slot];
+      h = `<div class="av-parts" style="margin-bottom:12px">${Object.entries(BODY_SLOT_NAMES).map(([k, l]) => `<button class="${k === slot ? 'on' : ''}" data-slot="${k}">${esc(l)}${av.bodyParts[k] ? ' ●' : ''}</button>`).join('')}</div>
+        <div class="av-grid"><button class="av-item ${!curId ? 'on' : ''}" data-normal="1"><div class="im">${ic('user-round')}</div><span class="nm">Normal</span></button>
+        ${list.map((i) => `<button class="av-item ${curId === i.id ? 'on' : ''}" data-bpart="${i.id}" title="${esc(i.name)}">${curId === i.id ? `<span class="av-check">${ic('check')}</span>` : ''}<div class="im" data-thumb="${itemMini(i)}">${ic('loader')}</div><span class="nm">${esc(i.name)}</span></button>`).join('')}</div>
+        ${!list.length ? `<p class="muted small" style="margin-top:10px">No ${esc(BODY_SLOT_NAMES[slot].toLowerCase())}s yet.</p>` : ''}
+        <p class="tiny muted" style="margin-top:10px">Make your own head, torso, arms or legs in Nemzz Studio: AVATAR › R15 Dummy, build on it, then Publish body part. Headless is free in the Catalog.</p>
+        <div class="row wrap" style="gap:8px;margin-top:10px"><a class="btn sm" href="#/catalog?type=body">${ic('shopping-bag')}Get more</a><a class="btn sm" href="#/studio">${ic('pencil-ruler')}Make your own</a></div>`;
     } else {
       const want = tab === 'acc' ? ['hat', 'accessory'] : [tab];
       const list = items.filter((i) => want.includes(i.type));
@@ -5153,6 +5179,9 @@ async function pageAvatar(_m, q, tok) {
   $('#avBody').onclick = (e) => {
     const t = e.target.closest('button'); if (!t) return;
     if (t.dataset.part) { part = t.dataset.part; render(); return; }
+    if (t.dataset.slot) { slot = t.dataset.slot; render(); return; }
+    if (t.dataset.normal) { av.bodyParts = av.bodyParts || {}; delete av.bodyParts[slot]; changed(); render(); return; }
+    if (t.dataset.bpart) { av.bodyParts = av.bodyParts || {}; av.bodyParts[slot] = +t.dataset.bpart; changed(); render(); return; }
     if (t.dataset.body) { av.body = t.dataset.body; changed(); syncRig(); render(); return; }
     if (t.dataset.emote) { if (viewer) viewer.playEmote(t.dataset.emote); return; }
     if (t.dataset.skin) { for (const k of ['head', 'leftArm', 'rightArm']) av.colors[k] = t.dataset.skin; changed(); render(); return; }
@@ -5199,7 +5228,7 @@ function catCard(it) {
 async function pageCatalog(m, q, tok) {
   avCss();
   const type = q.get('type') || ''; const sort = q.get('sort') || 'new'; const term = q.get('q') || ''; const limited = q.get('limited') === '1';
-  const FILTERS = [['', 'All'], ['limited', 'Limiteds'], ['shirt', 'Shirts'], ['tshirt', 'T-Shirts'], ['pants', 'Pants'], ['accessories', 'Hats & accessories'], ['face', 'Faces']];
+  const FILTERS = [['', 'All'], ['limited', 'Limiteds'], ['shirt', 'Shirts'], ['tshirt', 'T-Shirts'], ['pants', 'Pants'], ['accessories', 'Hats & accessories'], ['body', 'Body parts'], ['face', 'Faces']];
   const qs = (o) => { const p = new URLSearchParams({ type, sort, q: term }); if (limited) p.set('limited', '1'); for (const [k, v] of Object.entries(o)) { if (v === null) p.delete(k); else p.set(k, v); } [...p.keys()].forEach((k) => { if (!p.get(k)) p.delete(k); }); return '#/catalog' + (p.toString() ? '?' + p : ''); };
   view(`<div class="page-head"><div><h1>Catalog</h1><p>Free clothes, hats and faces made by Nemzz and by players. Limiteds have only a few copies, so grab them fast.</p></div>
       <div class="row wrap" style="gap:8px"><a class="btn" href="#/avatar">${ic('shirt')}My avatar</a>${state.me ? `<a class="btn primary" href="#/catalog/create">${ic('paintbrush')}Create</a>` : ''}</div></div>
@@ -6441,6 +6470,166 @@ async function pageStudio2D(proj, tok) {
   out('info', `Welcome to Nemzz 2D! Click an object on the right, then click in the scene to place it. Open EVENTS to make things happen. Press Play to try your game.`);
   if (!alive(tok)) return;
 }
+
+// =====================================================================
+// Voice and video calls (WebRTC, peer to peer; the server only rings and relays the setup)
+// =====================================================================
+const CALL_CSS = `
+.call-win{position:fixed;right:18px;bottom:18px;z-index:9000;width:min(380px,calc(100vw - 24px));background:#12131a;border:1px solid #2e3040;border-radius:20px;box-shadow:0 18px 60px rgba(0,0,0,.6);overflow:hidden;color:#fff;font-family:var(--font)}
+.call-win.big{inset:12px;width:auto;height:auto}
+.call-stage{position:relative;background:#07080c;aspect-ratio:4/3;display:flex;align-items:center;justify-content:center}
+.call-win.big .call-stage{aspect-ratio:auto;height:calc(100% - 78px)}
+.call-stage video.remote{width:100%;height:100%;object-fit:cover;display:none}
+.call-stage video.local{position:absolute;right:10px;bottom:10px;width:30%;max-width:140px;aspect-ratio:3/4;object-fit:cover;border-radius:12px;border:2px solid rgba(255,255,255,.4);background:#000;display:none;transform:scaleX(-1)}
+.call-who{display:flex;flex-direction:column;align-items:center;gap:10px;text-align:center;padding:20px}
+.call-who .ring{animation:callPulse 1.4s infinite;border-radius:50%}
+@keyframes callPulse{0%{box-shadow:0 0 0 0 rgba(139,92,246,.7)}70%{box-shadow:0 0 0 18px rgba(139,92,246,0)}100%{box-shadow:0 0 0 0 rgba(139,92,246,0)}}
+.call-top{position:absolute;left:10px;top:10px;right:10px;display:flex;justify-content:space-between;align-items:center;pointer-events:none}
+.call-top span{background:rgba(0,0,0,.5);padding:4px 10px;border-radius:999px;font-size:12px;font-weight:700}
+.call-bar{display:flex;justify-content:center;gap:10px;padding:14px}
+.call-bar button{width:50px;height:50px;border-radius:50%;border:0;cursor:pointer;background:#2a2c3a;color:#fff;display:flex;align-items:center;justify-content:center}
+.call-bar button:hover{background:#3a3d50}.call-bar button.off{background:#fff;color:#12131a}
+.call-bar button.end{background:#e5484d}.call-bar button.end:hover{background:#f2555a}.call-bar button.ok{background:#30a46c}.call-bar button.ok:hover{background:#3cb179}
+.call-bar svg{width:22px;height:22px}
+@media (prefers-reduced-motion:reduce){.call-who .ring{animation:none}}`;
+const Calls = (() => {
+  let cur = null; // { id, other, video, role:'caller'|'callee', state, pc, local, remote, ... }
+  let incoming = null; let ringT = null; let ringCtx = null;
+  const css = () => { if (!document.getElementById('callCss')) { const s = document.createElement('style'); s.id = 'callCss'; s.textContent = CALL_CSS; document.head.appendChild(s); } };
+  const ice = () => (state.config && state.config.iceServers) || [{ urls: ['stun:stun.l.google.com:19302'] }];
+  // ---- ringtone (two soft beeps, repeating) ----
+  const ring = (on, outgoing) => {
+    clearInterval(ringT); ringT = null; if (!on) return;
+    const beep = () => { try { ringCtx = ringCtx || new (window.AudioContext || window.webkitAudioContext)(); const t = ringCtx.currentTime; [0, 0.25].forEach((d, k) => { const o = ringCtx.createOscillator(); const g = ringCtx.createGain(); o.type = 'sine'; o.frequency.value = outgoing ? 440 : (k ? 660 : 880); g.gain.setValueAtTime(0.0001, t + d); g.gain.exponentialRampToValueAtTime(0.15, t + d + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, t + d + 0.2); o.connect(g); g.connect(ringCtx.destination); o.start(t + d); o.stop(t + d + 0.22); }); } catch (_) {} };
+    beep(); ringT = setInterval(beep, outgoing ? 3000 : 1600);
+  };
+  // ---- window ----
+  let win = null; let tick = null;
+  const close = () => { ring(false); clearInterval(tick); if (win) win.remove(); win = null; document.title = document.title.replace(/^📞 /, ''); };
+  const media = async (video) => {
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) throw new Error('Calls need a browser with microphone support (and https).');
+    try { return await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true }, video: video ? { width: { ideal: 640 }, height: { ideal: 480 }, facingMode: 'user' } : false }); }
+    catch (e) {
+      if (video) { try { const s = await navigator.mediaDevices.getUserMedia({ audio: true }); toast('Camera is not available, so the call uses voice only.', 'info'); return s; } catch (_) {} }
+      throw new Error(e && e.name === 'NotAllowedError' ? 'Allow the microphone (and camera) for this site to make calls.' : 'Could not use your microphone.');
+    }
+  };
+  const fmt = (s) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+  function render() {
+    css(); if (!cur && !incoming) return close();
+    if (!win) { win = document.createElement('div'); win.className = 'call-win'; win.setAttribute('role', 'dialog'); win.setAttribute('aria-label', 'Call'); document.body.appendChild(win); }
+    const c = cur || incoming; const o = c.other; const name = esc(o.displayName || o.username);
+    if (incoming && !cur) {
+      win.innerHTML = `<div class="call-stage"><div class="call-who"><div class="ring">${avatar(o, 84)}</div><b style="font-size:18px">${name}</b><span class="muted small">${incoming.video ? 'Incoming video call…' : 'Incoming voice call…'}</span></div></div>
+        <div class="call-bar"><button class="end" data-c="decline" title="Decline" aria-label="Decline">${ic('phone-off')}</button><button class="ok" data-c="accept" title="Answer with voice" aria-label="Answer with voice">${ic('phone')}</button>${incoming.video ? `<button class="ok" data-c="acceptv" title="Answer with video" aria-label="Answer with video">${ic('video')}</button>` : ''}</div>`;
+      icons(); return;
+    }
+    if (!win.querySelector('video.remote')) {
+      win.innerHTML = `<div class="call-stage"><video class="remote" autoplay playsinline></video><video class="local" autoplay playsinline muted></video><div class="call-who" id="cWho"></div><div class="call-top"><span id="cName">${name}</span><span id="cTime"></span></div></div>
+        <div class="call-bar"><button data-c="mic" title="Mute" aria-label="Mute microphone">${ic('mic')}</button><button data-c="cam" title="Camera" aria-label="Turn camera on or off">${ic('video')}</button><button data-c="big" title="Bigger" aria-label="Make the call window bigger">${ic('maximize-2')}</button><button class="end" data-c="end" title="End call" aria-label="End call">${ic('phone-off')}</button></div>`;
+      win.querySelector('video.local').srcObject = cur.local || null;
+    }
+    const remoteV = win.querySelector('video.remote'); const who = win.querySelector('#cWho');
+    const hasRemoteVideo = cur.remoteStream && cur.remoteStream.getVideoTracks().some((t) => t.readyState === 'live') && cur.remoteCam !== false;
+    remoteV.style.display = hasRemoteVideo ? 'block' : 'none';
+    const camOn = cur.local && cur.local.getVideoTracks().some((t) => t.enabled && t.readyState === 'live');
+    win.querySelector('video.local').style.display = camOn ? 'block' : 'none';
+    who.style.display = hasRemoteVideo ? 'none' : 'flex';
+    who.innerHTML = `<div class="${cur.state === 'calling' ? 'ring' : ''}">${avatar(o, 84)}</div><b style="font-size:18px">${name}</b><span class="muted small">${cur.state === 'calling' ? 'Calling…' : cur.state === 'connecting' ? 'Connecting…' : cur.remoteMic === false ? 'Muted' : 'In call'}</span>`;
+    const micOn = cur.local && cur.local.getAudioTracks().some((t) => t.enabled);
+    const mb = win.querySelector('[data-c=mic]'); mb.classList.toggle('off', !micOn); mb.innerHTML = ic(micOn ? 'mic' : 'mic-off');
+    const cb = win.querySelector('[data-c=cam]'); cb.classList.toggle('off', !camOn); cb.innerHTML = ic(camOn ? 'video' : 'video-off');
+    icons();
+  }
+  document.addEventListener('click', (e) => {
+    if (!win || !win.contains(e.target)) return; const b = e.target.closest('[data-c]'); if (!b) return;
+    const a = b.dataset.c;
+    if (a === 'decline' && incoming) { socket && socket.emit('call:decline', { callId: incoming.id }); incoming = null; ring(false); render(); }
+    else if ((a === 'accept' || a === 'acceptv') && incoming) accept(a === 'acceptv');
+    else if (a === 'end') hangup();
+    else if (a === 'mic' && cur && cur.local) { const on = !cur.local.getAudioTracks()[0].enabled; cur.local.getAudioTracks().forEach((t) => { t.enabled = on; }); sendState(); render(); }
+    else if (a === 'cam' && cur) toggleCam();
+    else if (a === 'big') win.classList.toggle('big');
+  });
+  const sendState = () => { if (cur && cur.id && socket) socket.emit('call:state', { callId: cur.id, mic: cur.local ? cur.local.getAudioTracks().some((t) => t.enabled) : false, cam: cur.local ? cur.local.getVideoTracks().some((t) => t.enabled && t.readyState === 'live') : false }); };
+  // ---- peer connection (with "perfect negotiation" so either side can add the camera later) ----
+  function makePC() {
+    const pc = new RTCPeerConnection({ iceServers: ice() }); cur.pc = pc; cur.making = false; cur.pending = [];
+    for (const t of cur.local.getTracks()) pc.addTrack(t, cur.local);
+    pc.onicecandidate = (e) => { if (e.candidate) socket.emit('call:signal', { callId: cur.id, data: { candidate: e.candidate.toJSON() } }); };
+    pc.ontrack = (e) => { cur.remoteStream = e.streams[0] || new MediaStream([e.track]); const v = win && win.querySelector('video.remote'); if (v) { v.srcObject = cur.remoteStream; v.play().catch(() => {}); } e.track.onunmute = render; e.track.onended = render; render(); };
+    pc.onnegotiationneeded = async () => { if (cur.role === 'callee' && !cur.gotOffer) return; try { cur.making = true; await pc.setLocalDescription(); socket.emit('call:signal', { callId: cur.id, data: { sdp: pc.localDescription } }); } catch (err) { console.warn(err); } finally { if (cur) cur.making = false; } };
+    pc.onconnectionstatechange = () => {
+      if (!cur || cur.pc !== pc) return;
+      if (pc.connectionState === 'connected') { cur.state = 'active'; if (!cur.startT) { cur.startT = Date.now(); tick = setInterval(() => { const t = win && win.querySelector('#cTime'); if (t && cur) t.textContent = fmt(Math.floor((Date.now() - cur.startT) / 1000)); }, 1000); } render(); }
+      else if (pc.connectionState === 'failed') { toast('The call could not connect. Your network may block calls.', 'err'); hangup(); }
+    };
+    return pc;
+  }
+  async function onSignal(p) {
+    if (!cur || p.callId !== cur.id || !cur.pc) return; const pc = cur.pc; const d = p.data || {};
+    try {
+      if (d.sdp) {
+        const polite = cur.role === 'callee';
+        const collision = d.sdp.type === 'offer' && (cur.making || pc.signalingState !== 'stable');
+        if (collision && !polite) return;
+        await pc.setRemoteDescription(d.sdp);
+        for (const c of cur.pending.splice(0)) await pc.addIceCandidate(c).catch(() => {});
+        if (d.sdp.type === 'offer') { cur.gotOffer = true; await pc.setLocalDescription(); socket.emit('call:signal', { callId: cur.id, data: { sdp: pc.localDescription } }); }
+      } else if (d.candidate) {
+        if (pc.remoteDescription) await pc.addIceCandidate(d.candidate).catch(() => {}); else cur.pending.push(d.candidate);
+      }
+    } catch (err) { console.warn('[call] signal', err); }
+  }
+  async function toggleCam() {
+    const v = cur.local.getVideoTracks()[0];
+    if (v && v.readyState === 'live') { v.enabled = !v.enabled; sendState(); render(); return; }
+    try { const s = await navigator.mediaDevices.getUserMedia({ video: { width: { ideal: 640 }, height: { ideal: 480 }, facingMode: 'user' } }); const t = s.getVideoTracks()[0]; cur.local.addTrack(t); if (cur.pc) cur.pc.addTrack(t, cur.local); const lv = win.querySelector('video.local'); lv.srcObject = cur.local; sendState(); render(); }
+    catch (_) { toast('Allow the camera for this site to turn it on.', 'err'); }
+  }
+  // ---- start / answer / end ----
+  async function start(conversationId, other, video) {
+    if (!state.me) return navigate('/login');
+    if (cur || incoming) return toast('You are already in a call.', 'err');
+    if (!socket || !socket.connected) return toast('Not connected right now. Try again in a moment.', 'err');
+    cur = { id: null, other, video, role: 'caller', state: 'calling' };
+    try { cur.local = await media(video); } catch (e) { cur = null; return toast(e.message, 'err'); }
+    render(); ring(true, true);
+    const r = await sock('call:start', { conversationId, video });
+    if (!cur) return;
+    if (!r || !r.ok) { const msg = (r && r.error) || 'Could not start the call.'; stopLocal(); cur = null; render(); return toast(msg === 'timeout' ? 'The server did not answer. Try again.' : msg, 'err'); }
+    cur.id = r.callId; sendState();
+  }
+  async function accept(video) {
+    const inc = incoming; incoming = null; ring(false);
+    cur = { id: inc.id, other: inc.other, video, role: 'callee', state: 'connecting' };
+    try { cur.local = await media(video); } catch (e) { socket.emit('call:decline', { callId: inc.id }); cur = null; render(); return toast(e.message, 'err'); }
+    render();
+    const r = await sock('call:accept', { callId: inc.id });
+    if (!r || !r.ok) { stopLocal(); cur = null; render(); return toast((r && r.error) || 'This call has ended.', 'err'); }
+    makePC(); sendState();
+  }
+  function stopLocal() { if (cur && cur.local) cur.local.getTracks().forEach((t) => t.stop()); if (cur && cur.pc) { try { cur.pc.close(); } catch (_) {} } }
+  function hangup() { if (!cur) return; if (cur.id && socket) socket.emit('call:end', { callId: cur.id }); stopLocal(); cur = null; render(); }
+  function attach(s) {
+    s.on('call:incoming', (p) => {
+      if (cur || incoming) { s.emit('call:decline', { callId: p.callId }); return; }
+      incoming = { id: p.callId, other: p.from, video: !!p.video, conversationId: p.conversationId };
+      render(); ring(true, false); if (!document.title.startsWith('📞')) document.title = '📞 ' + document.title;
+    });
+    s.on('call:taken', (p) => { if (incoming && incoming.id === p.callId) { incoming = null; render(); } });
+    s.on('call:accepted', (p) => { if (cur && cur.id === p.callId) { ring(false); cur.state = 'connecting'; makePC(); render(); } });
+    s.on('call:signal', onSignal);
+    s.on('call:state', (p) => { if (cur && cur.id === p.callId) { cur.remoteMic = p.mic; cur.remoteCam = p.cam; render(); } });
+    s.on('call:ended', (p) => {
+      if (incoming && incoming.id === p.callId) { incoming = null; render(); return; }
+      if (cur && cur.id === p.callId) { const msg = { declined: 'Call declined.', missed: 'No answer.', cancelled: 'Call cancelled.', ended: 'Call ended.' }[p.reason] || 'Call ended.'; stopLocal(); cur = null; render(); toast(msg, 'info'); }
+    });
+    s.on('disconnect', () => { if (cur) { stopLocal(); cur = null; render(); } if (incoming) { incoming = null; render(); } });
+  }
+  window.addEventListener('beforeunload', () => { if (cur && cur.id && socket) socket.emit('call:end', { callId: cur.id }); });
+  return { start, attach, get active() { return !!(cur || incoming); } };
+})();
 
 boot();
 </script>
@@ -8994,11 +9183,20 @@ Object.assign(World.prototype, {
     else if (mode === 'clients') { ev.fire('OnClientEvent', ...args); this.netSend('re', Object.assign(data, { m: 'c' })); }
     else if (mode === 'client') { if (!(plr instanceof Inst) || plr.ClassName !== 'Player') throw lerr('FireClient: argument #1 must be a Player'); if (plr === this.localPlayer) ev.fire('OnClientEvent', ...args); else this.netSend('re', Object.assign(data, { m: 'c' }), plr.p.UserId); }
   },
+  sendChat(text) {
+    const t = String(text || '').replace(/\s+/g, ' ').trim().slice(0, 200); if (!t || !this.localPlayer) return;
+    this.netSend('chat', { text: t }); this.localPlayer.fire('Chatted', t); if (this.onChat) this.onChat(this.localPlayer, t);
+  },
   netSend(event, data, to) { if (this.bridge && this.room) this.bridge.post({ type: 'nemzz:send', event, data, to: to || undefined }); },
   netReceive(msg) {
     if (!msg || !msg.from) return;
     const fromId = msg.from.id; if (this.user && fromId === this.user.id) return;
     let plr = this.players.find((p) => p.remote && p.p.UserId === fromId);
+    if (msg.event === 'chat') {
+      const t = msg.data && typeof msg.data.text === 'string' ? msg.data.text.slice(0, 200) : '';
+      if (t && plr) { plr.fire('Chatted', t); if (this.onChat) this.onChat(plr, t); }
+      return;
+    }
     if (msg.event === 'st') {
       const d = msg.data || {};
       if (!plr) {
@@ -9342,13 +9540,21 @@ Object.assign(World.prototype, {
 //   Shirt / Pants: 640 x 256  =  [ front 256x256 | back 256x256 | sides 128x256 ]
 //   T-shirt: any square image, shown on the front of the torso.
 const CLOTH_W = 640, CLOTH_H = 256;
-const LOOK_DEFAULT = { body: 'R15', colors: { head: '#f5cd30', torso: '#0d69ac', leftArm: '#f5cd30', rightArm: '#f5cd30', leftLeg: '#4b974b', rightLeg: '#4b974b' }, face: 'smile', shirt: null, tshirt: null, pants: null, accessories: [] };
+const LOOK_DEFAULT = { body: 'R15', colors: { head: '#f5cd30', torso: '#0d69ac', leftArm: '#f5cd30', rightArm: '#f5cd30', leftLeg: '#4b974b', rightLeg: '#4b974b' }, face: 'smile', shirt: null, tshirt: null, pants: null, accessories: [], bodyParts: {} };
 const FACE_KEYS = ['smile', 'grin', 'cool', 'wink', 'happy', 'angry', 'surprised', 'sleepy', 'cat', 'silly', 'robot', 'blush'];
 const PART_KEY = { Head: 'head', Torso: 'torso', 'Left Arm': 'leftArm', 'Right Arm': 'rightArm', 'Left Leg': 'leftLeg', 'Right Leg': 'rightLeg' };
 
 const ACC_ATTACH = ['Head', 'Torso', 'Back', 'Waist', 'LeftHand', 'RightHand'];
 const SHAPES = ['Block', 'Ball', 'Cylinder', 'Wedge'];
 // accessory = a preset ({preset, colors}) or a custom build from Nemzz Studio ({attach, parts:[[shape,size,offset,orientation,color,material,transparency]...]})
+// ---------- custom body parts (heads, torsos, arms, legs made in Nemzz Studio) ----------
+const BODY_SLOTS = ['head', 'torso', 'leftArm', 'rightArm', 'leftLeg', 'rightLeg'];
+const SLOT_ANCHOR = { head: ['Head'], torso: ['UpperTorso', 'Torso'], leftArm: ['LeftUpperArm', 'Left Arm'], rightArm: ['RightUpperArm', 'Right Arm'], leftLeg: ['LeftUpperLeg', 'Left Leg'], rightLeg: ['RightUpperLeg', 'Right Leg'] };
+const SLOT_PARTS = { head: ['Head'], torso: ['UpperTorso', 'LowerTorso', 'Torso'], leftArm: ['LeftUpperArm', 'LeftLowerArm', 'LeftHand', 'Left Arm'], rightArm: ['RightUpperArm', 'RightLowerArm', 'RightHand', 'Right Arm'], leftLeg: ['LeftUpperLeg', 'LeftLowerLeg', 'LeftFoot', 'Left Leg'], rightLeg: ['RightUpperLeg', 'RightLowerLeg', 'RightFoot', 'Right Leg'] };
+// Body-part pieces are placed around the middle of the whole limb, the same on R6 and R15.
+const SLOT_OFFSET_R15 = { head: [0, 0, 0], torso: [0, -0.2, 0], leftArm: [0, -0.5, 0], rightArm: [0, -0.5, 0], leftLeg: [0, -0.5, 0], rightLeg: [0, -0.5, 0] };
+function slotAnchor(char, slot) { for (const n of SLOT_ANCHOR[slot] || []) { const p = char.find(n); if (p) return p; } return null; }
+function slotOffset(char, slot) { return char.find('UpperTorso') ? SLOT_OFFSET_R15[slot] : [0, 0, 0]; }
 function cleanAccessory(a) {
   if (!a || typeof a !== 'object') return null;
   const hex = (c) => (/^#[0-9a-f]{6}$/i.test(c || '') ? c : null);
@@ -9356,7 +9562,7 @@ function cleanAccessory(a) {
     const fin = (v, lo, hi) => { const n = +v; return Number.isFinite(n) ? Math.max(lo, Math.min(hi, n)) : 0; };
     const parts = a.parts.slice(0, 40).filter(Array.isArray).map((p) => [SHAPES.includes(p[0]) ? p[0] : 'Block',
       [0, 1, 2].map((i) => fin((p[1] || [])[i], 0.05, 12)), [0, 1, 2].map((i) => fin((p[2] || [])[i], -10, 10)), [0, 1, 2].map((i) => fin((p[3] || [])[i], -360, 360)),
-      hex(p[4]) || '#a3a2a5', ENUM_DEF.Material.includes(p[5]) ? p[5] : 'SmoothPlastic', fin(p[6], 0, 1)]);
+      p[4] === 'skin' ? 'skin' : hex(p[4]) || '#a3a2a5', ENUM_DEF.Material.includes(p[5]) ? p[5] : 'SmoothPlastic', fin(p[6], 0, 1)]);
     if (!parts.length) return null;
     return { attach: ACC_ATTACH.includes(a.attach) ? a.attach : 'Head', parts };
   }
@@ -9371,6 +9577,11 @@ function sanitizeLook(l) { // looks can come from the network: keep only safe va
   for (const k of ['shirt', 'tshirt', 'pants']) if (typeof l[k] === 'string' && /^(\/api\/media\/\d+|data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+)$/.test(l[k]) && l[k].length < 1500000) out[k] = l[k];
   if (l.body === 'R6' || l.body === 'R15') out.body = l.body;
   if (Array.isArray(l.accessories)) out.accessories = l.accessories.slice(0, 4).map(cleanAccessory).filter(Boolean);
+  if (l.bodyParts && typeof l.bodyParts === 'object') for (const s of BODY_SLOTS) {
+    const b = l.bodyParts[s]; if (!b || typeof b !== 'object') continue;
+    const c = Array.isArray(b.parts) && b.parts.length ? cleanAccessory({ attach: 'Head', parts: b.parts }) : null;
+    if (c || b.hide !== false) out.bodyParts[s] = { hide: b.hide !== false, parts: c ? c.parts : [] };
+  }
   return out;
 }
 
@@ -9470,6 +9681,7 @@ const ACC_PRESETS = {
 function applyLook(world, ctl, lookIn, loadImage) {
   const look = sanitizeLook(lookIn); const m = ctl.char; ctl.look = look;
   for (const p of m.children) { const key = isPart(p) && colorKeyOf(p.Name); if (key) { p.p.Color = C3.hex(look.colors[key]); p._dirty = true; } }
+  for (const s of BODY_SLOTS) { const hide = !!(look.bodyParts[s] && look.bodyParts[s].hide); for (const n of SLOT_PARTS[s]) { const p = m.find(n); if (p && isPart(p)) { p.p.Transparency = hide ? 1 : 0; p._dirty = true; } } }
   // remove old accessories
   for (const a of ctl.acc || []) { if (world.track) world.track(a.part, false); a.part.destroy(); }
   ctl.acc = [];
@@ -9477,11 +9689,20 @@ function applyLook(world, ctl, lookIn, loadImage) {
     const pieces = a.parts ? a.parts.map((q) => [q[0], q[1], q[2], q[3], q[4], q[5], a.attach, q[6]]) : (ACC_PRESETS[a.preset] || []).map(([shape, size, off, rot, ci, mat, attach]) => [shape, size, off, rot, a.colors[ci] || a.colors[0] || '#a3a2a5', mat, attach, 0]);
     pieces.forEach(([shape, size, off, rot, color, mat, attach, tr], pi) => {
       const p = new Inst('Part'); p.Name = 'Accessory' + ai + '_' + pi; p.p.Shape = shape; p.p.Size = new V3(...size);
-      p.p.Color = C3.hex(color); p.p.Material = mat || 'SmoothPlastic'; p.p.Transparency = tr || 0; p.p.Anchored = true; p.p.CanCollide = false; p.p.CanTouch = false; p.p.Massless = true;
+      p.p.Color = C3.hex(color === 'skin' ? look.colors.head : color); p.p.Material = mat || 'SmoothPlastic'; p.p.Transparency = tr || 0; p.p.Anchored = true; p.p.CanCollide = false; p.p.CanTouch = false; p.p.Massless = true;
       p.charPart = true; p.isAcc = true; p.parent = m; m.children.push(p); if (world.parts && world.inWorkspace(m)) world.track(p, true);
       ctl.acc.push({ part: p, attach: attach || 'Head', off: new V3(...off), rot: M3.fromOrientation(new V3(...rot)) });
     });
   });
+  for (const s of BODY_SLOTS) {
+    const b = look.bodyParts[s]; if (!b || !b.parts.length) continue; const host = slotAnchor(m, s); if (!host) continue; const so = slotOffset(m, s);
+    b.parts.forEach(([shape, size, off, rot, color, mat, tr], pi) => {
+      const p = new Inst('Part'); p.Name = 'Body_' + s + '_' + pi; p.p.Shape = shape; p.p.Size = new V3(...size);
+      p.p.Color = C3.hex(color === 'skin' ? look.colors[s] : color); p.p.Material = mat || 'SmoothPlastic'; p.p.Transparency = tr || 0; p.p.Anchored = true; p.p.CanCollide = false; p.p.CanTouch = false; p.p.Massless = true;
+      p.charPart = true; p.isAcc = true; p.parent = m; m.children.push(p); if (world.parts && world.inWorkspace(m)) world.track(p, true);
+      ctl.acc.push({ part: p, attach: host.Name, host, off: new V3(off[0] + so[0], off[1] + so[1], off[2] + so[2]), rot: M3.fromOrientation(new V3(...rot)) });
+    });
+  }
   // clothing + face texture
   const canvas = ctl.atlas || (ctl.atlas = (typeof OffscreenCanvas !== 'undefined' ? new OffscreenCanvas(ATLAS, ATLAS) : Object.assign(document.createElement('canvas'), { width: ATLAS, height: ATLAS })));
   const tex = { canvas, v: (ctl.texV = (ctl.texV || 0) + 1) };
@@ -9849,6 +10070,18 @@ function accessoryFromParts(model, parts, attach) {
     return [shape, [s.x, s.y, s.z], [rel.p.x, rel.p.y, rel.p.z], [o.x, o.y, o.z], p.p.Color.hex(), p.p.Material, p.p.Transparency];
   });
   return cleanAccessory({ attach, parts: list });
+}
+// UGC body part: parts built around a dummy's head, torso, arm or leg, relative to the middle of that limb.
+function bodyPartFromParts(model, parts, slot, hide) {
+  const host = slotAnchor(model, slot); if (!host) return null;
+  const so = slotOffset(model, slot); const inv = partCF(host).mulCF(new CF(new V3(so[0], so[1], so[2]))).inv();
+  const body = RIGS[rigOf(model)];
+  const list = parts.filter((p) => !(body && p.isDescendantOf(model) && body.parts[p.Name])).slice(0, 40).map((p) => {
+    const rel = inv.mulCF(partCF(p)); const o = M3.toOrientation(rel.m); const s = p.p.Size;
+    return [p.ClassName === 'WedgePart' ? 'Wedge' : (p.p.Shape || 'Block'), [s.x, s.y, s.z], [rel.p.x, rel.p.y, rel.p.z], [o.x, o.y, o.z], p.p.Color.hex(), p.p.Material, p.p.Transparency];
+  });
+  const c = list.length ? cleanAccessory({ attach: 'Head', parts: list }) : null;
+  return { hide: hide !== false, parts: c ? c.parts : [] };
 }
 function dummyNode(rigType) {
   const m = buildRigModel(rigType === 'R6' ? 'R6' : 'R15', rigType === 'R6' ? 'R6 Dummy' : 'R15 Dummy', new V3(0, 3, 0)); m.transient = false;
@@ -10747,6 +10980,16 @@ const PLAY_CSS = `
 #lb table{border-collapse:collapse;width:100%}#lb th{font-weight:700;text-align:left;padding:6px 10px;background:rgba(255,255,255,.08);font-size:12px;opacity:.85}#lb td{padding:5px 10px;white-space:nowrap}#lb td+td,#lb th+th{text-align:right}#lb tr.me td{color:#7cc7ff}
 #hp{top:46px;right:8px;width:170px;height:12px;background:rgba(0,0,0,.45);border-radius:9px;overflow:hidden;display:none;pointer-events:none}#hp i{display:block;height:100%;background:linear-gradient(90deg,#3fdc6b,#9cf06a);border-radius:9px;transition:width .2s}
 #menu{top:6px;left:6px;display:flex;gap:6px}
+#chat{position:absolute;top:48px;left:8px;width:min(340px,70vw);z-index:22;font:600 13px system-ui;pointer-events:none}
+#chatLog{max-height:170px;overflow:hidden;display:flex;flex-direction:column;justify-content:flex-end;gap:2px;padding:6px 8px;border-radius:10px;transition:background .2s}
+#chat.open #chatLog,#chat:hover #chatLog{background:rgba(0,0,0,.35)}
+#chatLog div{text-shadow:0 1px 2px #000;word-wrap:break-word;line-height:1.3}#chatLog b{color:#ffd166}
+#chatIn{display:none;width:100%;margin-top:4px;box-sizing:border-box;border:0;border-radius:10px;padding:8px 10px;background:rgba(0,0,0,.6);color:#fff;font:600 14px system-ui;outline:2px solid rgba(255,255,255,.25);pointer-events:auto}
+#chat.open #chatIn{display:block}
+.bub{position:absolute;left:0;top:0;z-index:16;pointer-events:none;display:flex;flex-direction:column;align-items:center;gap:4px}
+.bub div{background:#fff;color:#1b1b22;font:600 14px system-ui;padding:6px 11px;border-radius:14px;max-width:220px;text-align:center;box-shadow:0 2px 8px rgba(0,0,0,.35);word-wrap:break-word;position:relative}
+.bub div:last-child:after{content:'';position:absolute;left:50%;bottom:-7px;margin-left:-7px;border:7px solid transparent;border-top-color:#fff;border-bottom:0}
+.bub div.old{opacity:.6;transform:scale(.92)}
 #menuPanel{position:absolute;top:48px;left:6px;z-index:40;background:rgba(18,20,28,.95);border:1px solid rgba(255,255,255,.12);border-radius:14px;padding:8px;display:none;min-width:220px}
 #menuPanel button{display:flex;width:100%;text-align:left;margin:2px 0;justify-content:flex-start}
 #con{position:absolute;left:10px;right:10px;bottom:10px;max-height:42%;z-index:45;background:rgba(10,12,18,.92);border:1px solid rgba(255,255,255,.14);border-radius:12px;font:12px/1.45 ui-monospace,Consolas,monospace;display:none;flex-direction:column}
@@ -10781,7 +11024,7 @@ function bootPlay(data, cfg = {}) {
   const st = doc.createElement('style'); st.textContent = PLAY_CSS; doc.head.appendChild(st);
   const root = doc.createElement('div'); root.id = 'nzRoot';
   root.innerHTML = `<canvas id="nzCanvas" tabindex="0"></canvas><div id="nzUi" style="position:absolute;inset:0;pointer-events:none;z-index:10"></div>
-    <div class="hud" id="menu"><button class="hbtn" id="mBtn" title="Menu">☰</button><button class="hbtn" id="mCon" title="Developer console (F9)">F9</button><button class="hbtn" id="mEmo" title="Emotes (B)">☺ Emotes</button></div><div id="emotes"></div><div id="hotbar"></div><div id="speedo"><span>0</span><small>studs/s</small></div><div id="tint"></div>
+    <div class="hud" id="menu"><button class="hbtn" id="mBtn" title="Menu">☰</button><button class="hbtn" id="mCon" title="Developer console (F9)">F9</button><button class="hbtn" id="mEmo" title="Emotes (B)">☺ Emotes</button><button class="hbtn" id="mChat" title="Chat (/)">💬 Chat</button></div><div id="chat"><div id="chatLog"></div><input id="chatIn" maxlength="200" placeholder="Say something… (Enter to send)" autocomplete="off" aria-label="Chat message"></div><div id="bubs"></div><div id="emotes"></div><div id="hotbar"></div><div id="speedo"><span>0</span><small>studs/s</small></div><div id="tint"></div>
     <div id="menuPanel"><button class="hbtn" id="mReset">Reset character</button><button class="hbtn" id="mMute">Sound: on</button><button class="hbtn" id="mConsole">Developer console</button><div style="font:12px system-ui;opacity:.6;padding:6px 4px 2px">WASD move, Space jump, right-drag to look, scroll to zoom</div></div>
     <div class="hud" id="lb"></div><div class="hud" id="hp"><i></i></div>
     <div id="tags"></div><div id="prompts"></div>
@@ -10837,6 +11080,7 @@ function bootPlay(data, cfg = {}) {
     audio.unlock();
     if (e.code === 'F9') { e.preventDefault(); toggleConsole(); return; }
     if (world.typing) return;
+    if ((e.key === '/' || e.key === 'Enter') && !e.repeat) { e.preventDefault(); openChat(); return; }
     const k = keyName(e.code); if (['Space', 'Up', 'Down', 'Left', 'Right', 'Tab'].includes(k)) e.preventDefault();
     if (e.repeat) return;
     keys.add(k);
@@ -11054,6 +11298,32 @@ function bootPlay(data, cfg = {}) {
   post({ type: 'nemzz:hello' });
   setTimeout(() => start(cfg.user ? { user: cfg.user } : null), cfg.studioTest ? 50 : 1500);
 
+  // ---- chat with bubbles over heads ----
+  const chatBox = $id('chat'), chatLog = $id('chatLog'), chatIn = $id('chatIn'), bubLayer = $id('bubs'); const bubbles = new Map(); // player -> {el, list:[{text,t}]}
+  const openChat = () => { chatBox.classList.add('open'); chatIn.focus(); };
+  const closeChat = () => { chatBox.classList.remove('open'); chatIn.blur(); };
+  chatIn.addEventListener('focus', () => { world.typing = true; keys.clear(); });
+  chatIn.addEventListener('blur', () => { world.typing = false; chatBox.classList.remove('open'); });
+  chatIn.addEventListener('keydown', (e) => { e.stopPropagation(); if (e.key === 'Enter') { const t = chatIn.value.trim(); chatIn.value = ''; if (t) world.sendChat(t); closeChat(); } else if (e.key === 'Escape') closeChat(); });
+  $id('mChat').onclick = (e) => { e.stopPropagation(); openChat(); };
+  world.onChat = (plr, text) => {
+    const d = doc.createElement('div'); const b = doc.createElement('b'); b.textContent = (plr.p.DisplayName || plr.Name) + ': '; d.appendChild(b); d.appendChild(doc.createTextNode(text)); chatLog.appendChild(d);
+    while (chatLog.children.length > 40) chatLog.firstChild.remove();
+    let bb = bubbles.get(plr); if (!bb) { bb = { el: doc.createElement('div'), list: [] }; bb.el.className = 'bub'; bubLayer.appendChild(bb.el); bubbles.set(plr, bb); }
+    bb.list.push({ text, t: performance.now() }); if (bb.list.length > 3) bb.list.shift(); bb.dirty = true;
+  };
+  const updateBubbles = () => {
+    const now = performance.now();
+    for (const [plr, bb] of bubbles) {
+      const n0 = bb.list.length; bb.list = bb.list.filter((x) => now - x.t < 9000); if (bb.list.length !== n0) bb.dirty = true;
+      const head = plr._char && !plr._char.destroyed && plr._char.find('Head');
+      if (!bb.list.length || !head || !plr.parent) { bb.el.remove(); bubbles.delete(plr); continue; }
+      if (bb.dirty) { bb.dirty = false; bb.el.textContent = ''; bb.list.forEach((x, k) => { const d = doc.createElement('div'); d.textContent = x.text; if (k < bb.list.length - 1) d.className = 'old'; bb.el.appendChild(d); }); }
+      const pr = renderer.project(head.p.Position.add(new V3(0, plr === world.localPlayer ? 1.5 : 2.6, 0)));
+      if (pr && pr.on && pr.z < 120) { bb.el.style.display = ''; bb.el.style.transform = `translate(${pr.x}px,${pr.y}px) translate(-50%,-100%)`; } else bb.el.style.display = 'none';
+    }
+  };
+
   // ---- hotbar (tools) and emotes ----
   const hotbar = $id('hotbar'); let hbKey = '';
   const hotbarTools = () => { const lp = world.localPlayer; const bp = lp && lp.find('Backpack'); const out = bp ? bp.children.filter((c) => c.ClassName === 'Tool') : []; const ctl = world.localCtl; if (ctl && ctl.tool && !out.includes(ctl.tool.inst)) out.push(ctl.tool.inst); return (world._hbOrder = (world._hbOrder || []).filter((t) => out.includes(t) && !t.destroyed).concat(out.filter((t) => !(world._hbOrder || []).includes(t)))).slice(0, 9); };
@@ -11115,7 +11385,7 @@ function bootPlay(data, cfg = {}) {
       world.sched.tick(world.time);
       world.stepTweens(dt); world.stepParticles(dt);
       world.netTick(dt);
-      updatePrompts(dt); updateHud(); updateHotbar(); updateScreenFx();
+      updatePrompts(dt); updateHud(); updateHotbar(); updateScreenFx(); updateBubbles();
       for (const c of world.ctls.values()) if (c.npc && !c.dead) world.posCharacter(c, dt);
       const lc = world.localCtl; const vs = lc && lc.seat && lc.seat.ClassName === 'VehicleSeat' ? lc.seat : null;
       speedo.style.display = vs && vs.p.HeadsUpDisplay ? 'block' : 'none'; if (vs) speedo.firstChild.textContent = String(Math.round(Math.abs(vs._spd || 0)));
@@ -11481,7 +11751,7 @@ const NZE = {
   createEditor, bootPlay, CLS, propsOf, eventsOf, CREATABLE, ENUM_DEF, BRICK, isA,
   serialize, deserialize, makeDataModel, serializeDataModel, countNodes,
   types: { V3, V2, C3, UD2, UD, CF, M3 }, Inst, isPart,
-  ABS_MAP, resolveRefs, rigPreview, dummyNode, accessoryFromParts, builtinAnim, ACC_ATTACH, BUILTIN_ANIMS, EMOTES, compileAnim, RIGS,
+  ABS_MAP, BODY_SLOTS, bodyPartFromParts, resolveRefs, rigPreview, dummyNode, accessoryFromParts, builtinAnim, ACC_ATTACH, BUILTIN_ANIMS, EMOTES, compileAnim, RIGS,
   createAvatarView, clothingTemplate, templateGuide, sanitizeLook, FACE_KEYS, ACC_PRESETS, drawFaceKey, CLOTH_W, CLOTH_H, LOOK_DEFAULT,
 };
 if (typeof window !== 'undefined') window.NZE = NZE;
@@ -12392,6 +12662,13 @@ class Game {
       if (typeof d.a === 'string' && gh.anim !== d.a && (gh.obj.animations || []).some((x) => x.name === d.a)) this.setAnim(gh, d.a);
       gh.seen = this.time;
     } else if (event === 'ev' && d && typeof d === 'object') this.msgs.set(String(d.n), d.v);
+    else if (event === 'chat' && d && typeof d.text === 'string') this.addChat(from.id, String(from.username || 'Player'), d.text.slice(0, 200));
+  }
+  addChat(uid, name, text) {
+    const who = uid === this.user.id ? this.myPlayer() : this.ghosts.get(uid);
+    if (who) { who.bubbles = (who.bubbles || []).concat({ text, t: this.time }).slice(-3); }
+    const p = this.peers.get(uid); const shown = uid === this.user.id ? (this.user.displayName || this.user.username) : p ? p.name : name;
+    if (this.onChat) this.onChat(shown, text);
   }
   syncRoom(room) {
     this.room = room || null; if (!room) return;
@@ -12526,6 +12803,18 @@ function drawGame(g, game, opts = {}) {
       const tw = g.measureText(i.tag).width + 10; g.fillStyle = 'rgba(0,0,0,.5)'; rrect(g, i.x - tw / 2, y - 17, tw, 18, 6); g.fill(); g.fillStyle = i.mine ? '#ffe66d' : '#fff'; g.fillText(i.tag, i.x, y);
       if (i.maxHp && i.hp < i.maxHp) { g.fillStyle = '#0008'; g.fillRect(i.x - 16, y + 2, 32, 4); g.fillStyle = '#22c55e'; g.fillRect(i.x - 16, y + 2, 32 * clamp(i.hp / i.maxHp, 0, 1), 4); }
     }
+    // chat bubbles
+    if (!opts.edit) for (const i of list) if (i.bubbles && i.bubbles.length) {
+      i.bubbles = i.bubbles.filter((b) => game.time - b.t < 9); let y = i.y - i.h / 2 - (i.isMP && i.tag && (game.room || game.ghosts.size) ? 26 : 8) + (i.oy || 0);
+      g.font = fontOf({ bold: true }, 13); g.textAlign = 'center'; g.textBaseline = 'middle';
+      for (let k = i.bubbles.length - 1; k >= 0; k--) {
+        const t = i.bubbles[k].text.length > 60 ? i.bubbles[k].text.slice(0, 58) + '…' : i.bubbles[k].text; const tw = Math.min(260, g.measureText(t).width + 18);
+        g.globalAlpha = k === i.bubbles.length - 1 ? 1 : 0.7; g.fillStyle = '#ffffff'; rrect(g, i.x - tw / 2, y - 26, tw, 24, 11); g.fill();
+        if (k === i.bubbles.length - 1) { g.beginPath(); g.moveTo(i.x - 6, y - 3); g.lineTo(i.x + 6, y - 3); g.lineTo(i.x, y + 4); g.fill(); }
+        g.fillStyle = '#1b1b22'; g.fillText(t, i.x, y - 14, 250); y -= 28;
+      }
+      g.globalAlpha = 1;
+    }
     if (opts.edit && opts.sel) {
       for (const i of list) if (opts.sel.has(i) && i.type !== 'Tilemap') {
         g.save(); g.translate(i.x, i.y); if (i.angle) g.rotate(i.angle * DEG); g.strokeStyle = '#3aa0ff'; g.lineWidth = 2 / ((L.ui ? 1 : z) * scale); g.strokeRect(-i.w / 2, -i.h / 2, i.w, i.h);
@@ -12561,11 +12850,16 @@ function bootPlay(data, cfg = {}) {
   #touch{position:fixed;inset:auto 0 0 0;height:160px;z-index:6;display:none;pointer-events:none}
   #touch .tc{position:absolute;width:68px;height:68px;border-radius:50%;font-size:24px;pointer-events:auto;background:rgba(255,255,255,.22);border:2px solid rgba(255,255,255,.35)}
   #touch .tc.on{background:rgba(255,255,255,.45)}
+  #chat{top:10px;left:50%;transform:translateX(-50%);width:min(340px,60vw);display:none}
+  #chatLog{max-height:110px;overflow:hidden;display:flex;flex-direction:column;justify-content:flex-end;font:600 12px system-ui;text-shadow:0 1px 2px #000}
+  #chatLog b{color:#ffd166}#chatRow{display:flex;gap:6px;margin-top:4px}
+  #chatIn{flex:1;border:0;border-radius:10px;padding:7px 10px;background:rgba(0,0,0,.55);color:#fff;font:600 13px system-ui;outline:none;display:none}
+  #chat.open #chatIn{display:block}
   #load{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;font:800 18px system-ui;background:#101320;z-index:9}`;
   doc.head.appendChild(css);
   doc.body.innerHTML = `<canvas id="c"></canvas><div id="load">Loading…</div>
-    <div class="hud" id="menu"><button id="mMute" title="Sound">🔊</button><button id="mRestart" title="Restart scene">↻</button></div>
-    <div class="hud" id="lb"></div><div class="hud" id="toast"></div><div class="hud" id="err"></div>
+    <div class="hud" id="menu"><button id="mChat" title="Chat (Enter)" style="display:none">💬</button><button id="mMute" title="Sound">🔊</button><button id="mRestart" title="Restart scene">↻</button></div>
+    <div class="hud" id="lb"></div><div class="hud" id="toast"></div><div class="hud" id="chat"><div id="chatLog"></div><div id="chatRow"><input id="chatIn" maxlength="200" placeholder="Say something… (Enter)" aria-label="Chat message"></div></div><div class="hud" id="err"></div>
     <div id="touch"><button class="tc" data-k="left" style="left:16px;bottom:28px">◀</button><button class="tc" data-k="right" style="left:100px;bottom:28px">▶</button>
       <button class="tc" data-k="up" style="left:58px;bottom:96px;display:none">▲</button><button class="tc" data-k="down" style="left:58px;bottom:-40px;display:none">▼</button>
       <button class="tc" data-k="jump" style="right:22px;bottom:34px;width:84px;height:84px">⤒</button><button class="tc" data-k="action" style="right:118px;bottom:24px">●</button></div>`;
@@ -12591,7 +12885,14 @@ function bootPlay(data, cfg = {}) {
   window.addEventListener('resize', resize);
   // ---- input ----
   const K = game.keys;
-  window.addEventListener('keydown', (e) => { const k = keyName(e); if (['Left', 'Right', 'Up', 'Down', 'Space'].includes(k)) e.preventDefault(); if (!K.down.has(k)) K.pressed.add(k); K.down.add(k); game.audio.unlock(); });
+  // ---- chat (multiplayer rooms only) ----
+  const chatEl = $('chat'), chatIn = $('chatIn'), chatLog = $('chatLog'); let typing = false;
+  const openChat = () => { if (!game.room) return; chatEl.classList.add('open'); chatIn.focus(); };
+  chatIn.addEventListener('focus', () => { typing = true; K.down.clear(); }); chatIn.addEventListener('blur', () => { typing = false; chatEl.classList.remove('open'); });
+  chatIn.addEventListener('keydown', (e) => { e.stopPropagation(); if (e.key === 'Enter') { const t = chatIn.value.replace(/\s+/g, ' ').trim().slice(0, 200); chatIn.value = ''; if (t) { post({ type: 'nemzz:send', event: 'chat', data: { text: t } }); game.addChat(game.user.id, '', t); } chatIn.blur(); } else if (e.key === 'Escape') chatIn.blur(); });
+  $('mChat').onclick = openChat;
+  game.onChat = (name, text) => { const d = doc.createElement('div'); const b = doc.createElement('b'); b.textContent = name + ': '; d.append(b, doc.createTextNode(text)); chatLog.appendChild(d); while (chatLog.children.length > 6) chatLog.firstChild.remove(); };
+  window.addEventListener('keydown', (e) => { if (typing) return; if (e.key === 'Enter' && game.room) { e.preventDefault(); openChat(); return; } const k = keyName(e); if (['Left', 'Right', 'Up', 'Down', 'Space'].includes(k)) e.preventDefault(); if (!K.down.has(k)) K.pressed.add(k); K.down.add(k); game.audio.unlock(); });
   window.addEventListener('keyup', (e) => { const k = keyName(e); K.down.delete(k); K.released.add(k); });
   window.addEventListener('blur', () => { K.down.clear(); });
   const toLogical = (cx, cy) => { const r = canvas.getBoundingClientRect(); const x = (cx - r.left) * fit.dpr, y = (cy - r.top) * fit.dpr; return [(x - fit.offX) / fit.scale, (y - fit.offY) / fit.scale]; };
@@ -12650,10 +12951,11 @@ function bootPlay(data, cfg = {}) {
   };
   // ---- bridge ----
   let started = false;
+  const syncChatUi = () => { const on = !!game.room; $('mChat').style.display = on ? '' : 'none'; chatEl.style.display = on ? 'block' : 'none'; };
   window.addEventListener('message', (e) => {
     if (e.source !== window.parent) return; const m = e.data; if (!m || typeof m !== 'object' || typeof m.type !== 'string') return;
-    if (m.type === 'nemzz:init') { if (!started) start(m); else game.syncRoom(m.room || null); }
-    else if (m.type === 'nemzz:room') game.syncRoom(m.room || null);
+    if (m.type === 'nemzz:init') { if (!started) start(m); else game.syncRoom(m.room || null); syncChatUi(); }
+    else if (m.type === 'nemzz:room') { game.syncRoom(m.room || null); syncChatUi(); }
     else if (m.type === 'nemzz:message') game.netReceive(m.from, m.event, m.data);
     else if (m.type === 'nemzz:dsr') { const w = dsWait.get(m.requestId); if (w) { dsWait.delete(m.requestId); if (m.ok) w.res(m.value); else w.rej(new Error(m.error || 'failed')); } }
     else if (m.type === 'nemzz:imgr') { const w = imgWait.get(m.requestId); if (w) { imgWait.delete(m.requestId); if (typeof m.dataUrl === 'string' && /^data:image\/(png|jpeg|webp|gif);base64,/.test(m.dataUrl)) { const im = new Image(); im.onload = () => w.res(im); im.onerror = w.rej; im.src = m.dataUrl; } else w.rej(new Error('bad image')); } }

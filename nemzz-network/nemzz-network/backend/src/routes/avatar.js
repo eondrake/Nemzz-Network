@@ -12,7 +12,8 @@ const { requireAuth, isStaff } = require('../auth');
 const { ah, bad, notFound, forbidden, int, str, bool, rateLimit } = require('../util');
 
 const router = express.Router();
-const TYPES = ['shirt', 'tshirt', 'pants', 'hat', 'accessory', 'face'];
+const BODY_SLOTS = ['head', 'torso', 'leftArm', 'rightArm', 'leftLeg', 'rightLeg'];
+const TYPES = ['shirt', 'tshirt', 'pants', 'hat', 'accessory', 'face', ...BODY_SLOTS];
 const UGC_TYPES = ['shirt', 'tshirt', 'pants'];
 const PRESETS = { hat: ['cap', 'tophat', 'crown', 'beanie', 'cowboy', 'party', 'halo', 'horns', 'bunny'], accessory: ['headphones', 'glasses', 'backpack', 'wings', 'scarf', 'sword'] };
 const FACES = ['smile', 'grin', 'cool', 'wink', 'happy', 'angry', 'surprised', 'sleepy', 'cat', 'silly', 'robot', 'blush'];
@@ -28,13 +29,21 @@ function cleanParts(d) {
   const num = (v, lo, hi) => { const n = Number(v); if (!Number.isFinite(n)) return 0; return Math.round(Math.max(lo, Math.min(hi, n)) * 1000) / 1000; };
   const vec = (v, lo, hi) => [0, 1, 2].map((i) => num(Array.isArray(v) ? v[i] : 0, lo, hi));
   const parts = d.parts.slice(0, 40).filter(Array.isArray).map((p) => [SHAPES.includes(p[0]) ? p[0] : 'Block', vec(p[1], 0.05, 12), vec(p[2], -10, 10), vec(p[3], -360, 360),
-    HEX.test(p[4] || '') ? p[4].toLowerCase() : '#a3a2a5', MATERIALS.includes(p[5]) ? p[5] : 'SmoothPlastic', num(p[6], 0, 1)]);
+    p[4] === 'skin' ? 'skin' : HEX.test(p[4] || '') ? p[4].toLowerCase() : '#a3a2a5', MATERIALS.includes(p[5]) ? p[5] : 'SmoothPlastic', num(p[6], 0, 1)]);
   if (!parts.length) return null;
   return { attach: ATTACH.includes(d.attach) ? d.attach : 'Head', parts };
 }
+/** A custom body part: parts placed around the normal limb, and whether the normal limb is hidden. */
+function cleanBodyPart(d) {
+  if (!d || typeof d !== 'object') return null;
+  const hide = d.hide !== false;
+  const c = Array.isArray(d.parts) && d.parts.length ? cleanParts({ attach: 'Head', parts: d.parts }) : null;
+  if (!c && !hide) return null;
+  return { hide, parts: c ? c.parts : [] };
+}
 const DEFAULT_AVATAR = {
   colors: { head: '#f5cd30', torso: '#0d69ac', leftArm: '#f5cd30', rightArm: '#f5cd30', leftLeg: '#4b974b', rightLeg: '#4b974b' },
-  body: 'R15', face: null, shirt: null, tshirt: null, pants: null, accessories: [],
+  body: 'R15', face: null, shirt: null, tshirt: null, pants: null, accessories: [], bodyParts: {},
 };
 
 const ITEM_SELECT = `SELECT i.*, u.username AS creator_username, p.display_name AS creator_display_name
@@ -63,13 +72,14 @@ function cleanAvatar(raw) {
   if (raw.colors && typeof raw.colors === 'object') for (const k of PARTS) if (HEX.test(raw.colors[k] || '')) a.colors[k] = raw.colors[k].toLowerCase();
   for (const k of ['face', 'shirt', 'tshirt', 'pants']) { const n = Number(raw[k]); a[k] = Number.isInteger(n) && n > 0 ? n : null; }
   if (raw.body === 'R6' || raw.body === 'R15') a.body = raw.body;
+  if (raw.bodyParts && typeof raw.bodyParts === 'object') for (const k of BODY_SLOTS) { const n = Number(raw.bodyParts[k]); if (Number.isInteger(n) && n > 0) a.bodyParts[k] = n; }
   if (Array.isArray(raw.accessories)) a.accessories = [...new Set(raw.accessories.map(Number).filter((n) => Number.isInteger(n) && n > 0))].slice(0, 4);
   return a;
 }
 /** Turns stored avatar data into a "look" games can draw: colors + face key + clothing images + accessory presets. */
 async function lookOf(data) {
   const a = cleanAvatar(data);
-  const ids = [a.face, a.shirt, a.tshirt, a.pants, ...a.accessories].filter(Boolean);
+  const ids = [a.face, a.shirt, a.tshirt, a.pants, ...a.accessories, ...Object.values(a.bodyParts)].filter(Boolean);
   const items = ids.length ? await db.many('SELECT id, type, image_url, data FROM avatar_items WHERE id = ANY($1::bigint[]) AND enabled', [ids]) : [];
   const byId = new Map(items.map((i) => [i.id, i]));
   const pick = (id, type) => { const i = id && byId.get(id); return i && i.type === type ? i : null; };
@@ -77,6 +87,8 @@ async function lookOf(data) {
   const look = { body: a.body, colors: a.colors, face: face ? face.data.face : 'smile', shirt: null, tshirt: null, pants: null, accessories: [] };
   for (const k of ['shirt', 'tshirt', 'pants']) { const i = pick(a[k], k); if (i && i.image_url) look[k] = i.image_url; }
   for (const id of a.accessories) { const i = byId.get(id); if (i && (i.type === 'hat' || i.type === 'accessory') && i.data) { if (i.data.preset) look.accessories.push({ preset: i.data.preset, colors: (i.data.colors || []).slice(0, 2) }); else { const c = cleanParts(i.data); if (c) look.accessories.push(c); } } }
+  look.bodyParts = {};
+  for (const [slot, id] of Object.entries(a.bodyParts)) { const i = pick(id, slot); const c = i && cleanBodyPart(i.data); if (c) look.bodyParts[slot] = c; }
   return look;
 }
 async function avatarRow(userId) { return db.one('SELECT data, thumb_url FROM avatars WHERE user_id = $1', [userId]); }
@@ -91,7 +103,7 @@ router.get('/me', requireAuth, ah(async (req, res) => {
 router.put('/me', requireAuth, rateLimit({ name: 'avatar-save', max: 120, windowMs: 3_600_000 }), ah(async (req, res) => {
   const avatar = cleanAvatar(req.body.avatar);
   // You can only wear items you own (or official free items).
-  const ids = [avatar.face, avatar.shirt, avatar.tshirt, avatar.pants, ...avatar.accessories].filter(Boolean);
+  const ids = [avatar.face, avatar.shirt, avatar.tshirt, avatar.pants, ...avatar.accessories, ...Object.values(avatar.bodyParts)].filter(Boolean);
   if (ids.length) {
     const rows = await db.many(`SELECT i.id, i.type, i.creator_id, i.is_limited, i.enabled, (ui.user_id IS NOT NULL) AS owned
       FROM avatar_items i LEFT JOIN user_items ui ON ui.item_id = i.id AND ui.user_id = $2 WHERE i.id = ANY($1::bigint[])`, [ids, req.user.id]);
@@ -104,6 +116,7 @@ router.put('/me', requireAuth, rateLimit({ name: 'avatar-save', max: 120, window
     };
     if (avatar.face) check(avatar.face, ['face']);
     for (const k of ['shirt', 'tshirt', 'pants']) if (avatar[k]) check(avatar[k], [k]);
+    for (const [slot, id] of Object.entries(avatar.bodyParts)) check(id, [slot]);
     for (const id of avatar.accessories) check(id, ['hat', 'accessory']);
   }
   let thumb;
@@ -137,6 +150,7 @@ router.get('/catalog', rateLimit({ name: 'catalog', max: 240, windowMs: 60_000 }
   const where = ['i.enabled']; const vals = [];
   const type = String(req.query.type || '');
   if (type === 'accessories') where.push("i.type IN ('hat', 'accessory')");
+  else if (type === 'body') where.push("i.type IN ('head', 'torso', 'leftArm', 'rightArm', 'leftLeg', 'rightLeg')");
   else if (TYPES.includes(type)) { vals.push(type); where.push(`i.type = $${vals.length}`); }
   if (req.query.limited === '1') where.push('i.is_limited');
   const q = String(req.query.q || '').trim().slice(0, 60);
@@ -164,7 +178,8 @@ router.post('/items', requireAuth, rateLimit({ name: 'item-create', max: 20, win
   const type = String(req.body.type || '');
   if (!TYPES.includes(type)) throw bad('Choose an item type.');
   const custom = (type === 'hat' || type === 'accessory') && req.body.data && Array.isArray(req.body.data.parts);
-  if (!UGC_TYPES.includes(type) && !custom && !staff) throw forbidden('Only admins can create faces and preset hats. Build your own hat or accessory in Nemzz Studio instead.');
+  const bodyPart = BODY_SLOTS.includes(type);
+  if (!UGC_TYPES.includes(type) && !custom && !bodyPart && !staff) throw forbidden('Only admins can create faces and preset hats. Build your own hat or accessory in Nemzz Studio instead.');
   const name = str(req.body.name, { name: 'Name', required: true, max: 60 });
   const description = str(req.body.description, { name: 'Description', max: 500 }) || '';
   let imageUrl = null; let data = {};
@@ -177,6 +192,9 @@ router.post('/items', requireAuth, rateLimit({ name: 'item-create', max: 20, win
     const face = String((req.body.data || {}).face || '');
     if (!FACES.includes(face)) throw bad('Choose a face.');
     data = { face };
+  } else if (bodyPart) {
+    data = cleanBodyPart(req.body.data);
+    if (!data) throw bad('Your body part needs at least one part (or hide the normal one).');
   } else if (custom) {
     data = cleanParts(req.body.data);
     if (!data) throw bad('Your accessory needs at least one part.');

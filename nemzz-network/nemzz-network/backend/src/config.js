@@ -20,6 +20,10 @@ const config = {
   appUrl: (process.env.APP_URL || list(process.env.CLIENT_ORIGIN)[0] || '').replace(/\/$/, ''),
   // Sign in with Google: the OAuth Web client ID from Google Cloud Console (ends with .apps.googleusercontent.com)
   googleClientId: (process.env.GOOGLE_CLIENT_ID || '').trim(),
+  // Calls: optional TURN relay (helps calls connect on strict mobile/school networks). Comma-separated turn: URLs.
+  turnUrls: list(process.env.TURN_URLS),
+  turnUsername: process.env.TURN_USERNAME || '',
+  turnCredential: process.env.TURN_CREDENTIAL || '',
   // Secret code that lets a logged-in user claim the admin role (Settings → Account → Admin access)
   adminSetupCode: (process.env.ADMIN_SETUP_CODE || '').trim(),
   // Optional: comma-separated hostnames allowed for game embeds, e.g. "pages.dev,mygames.com". Empty = any https host.

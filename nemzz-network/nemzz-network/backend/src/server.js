@@ -60,6 +60,8 @@ app.get('/api/config', (_req, res) => res.json({
   allowedGameHosts: config.allowedGameHosts,
   autoApproveGames: config.autoApproveGames,
   googleClientId: config.googleClientId || null,
+  iceServers: [{ urls: ['stun:stun.l.google.com:19302', 'stun:stun1.l.google.com:19302'] }]
+    .concat(config.turnUrls.length ? [{ urls: config.turnUrls, username: config.turnUsername, credential: config.turnCredential }] : []),
 }));
 
 app.use('/api/auth', require('./routes/auth').router);

@@ -8,6 +8,8 @@ const { loadSession } = require('./auth');
 const { setIo, emitToUser, emitToUsers, notify } = require('./notify');
 const { friendIds } = require('./social');
 const { hit } = require('./util');
+const calls = require('./calls');
+const { maskProfanity } = require('./moderation');
 
 let io = null;
 const leaveTimers = new Map();   // userId -> timeout (grace period before leaving game rooms)
@@ -114,6 +116,7 @@ function init(httpServer, corsOrigin) {
 
     // ---------- authenticated handlers ----------
     socket.join('user:' + user.id);
+    calls.register(io, socket, user);
 
     socket.on('dm:typing', async (payload, cb) => {
       try {
@@ -166,6 +169,12 @@ function init(httpServer, corsOrigin) {
         const roomId = Number(payload?.roomId);
         const event = String(payload?.event || '');
         if (!Number.isInteger(roomId) || !/^[\w:.-]{1,40}$/.test(event)) return ack(cb, { ok: false, error: 'bad_request' });
+        // In-game chat (bubble chat) is filtered like the rest of the site.
+        if (event === 'chat') {
+          const t = payload.data && typeof payload.data.text === 'string' ? payload.data.text.replace(/\s+/g, ' ').trim().slice(0, 200) : '';
+          if (!t || !hit(`gchat:${user.id}`, 8, 10_000)) return ack(cb, { ok: false, error: 'rate_limited' });
+          payload.data = { text: maskProfanity(t) };
+        }
         const size = JSON.stringify(payload.data === undefined ? null : payload.data).length;
         if (size > 16_000) return ack(cb, { ok: false, error: 'payload_too_large' });
         if (!(await gameRooms.isMember(roomId, user.id))) return ack(cb, { ok: false, error: 'not_member' });

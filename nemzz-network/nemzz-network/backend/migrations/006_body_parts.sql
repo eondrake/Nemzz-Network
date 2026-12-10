@@ -1,0 +1,15 @@
+-- Custom body parts (heads, torsos, arms, legs) made in Nemzz Studio, plus a few free starter parts.
+ALTER TABLE avatar_items DROP CONSTRAINT IF EXISTS avatar_items_type_check;
+ALTER TABLE avatar_items ADD CONSTRAINT avatar_items_type_check
+  CHECK (type IN ('shirt', 'tshirt', 'pants', 'hat', 'accessory', 'face', 'head', 'torso', 'leftArm', 'rightArm', 'leftLeg', 'rightLeg'));
+
+INSERT INTO avatar_items (type, name, description, data) VALUES
+  ('head', 'Headless', 'Who needs a head anyway?', '{"hide":true,"parts":[]}'),
+  ('head', 'Pumpkin Head', 'Spooky season, all year.', '{"hide":true,"parts":[["Ball",[2.4,2.1,2.2],[0,0.05,0],[0,0,0],"#ff8c1a","SmoothPlastic",0],["Cylinder",[0.6,0.35,0.35],[0,1.2,0],[0,0,90],"#4b7f2a","SmoothPlastic",0],["Wedge",[0.4,0.4,0.1],[-0.45,0.25,1.08],[0,0,0],"#2b1a00","Neon",0],["Wedge",[0.4,0.4,0.1],[0.45,0.25,1.08],[0,0,0],"#2b1a00","Neon",0],["Block",[1,0.2,0.1],[0,-0.35,1.08],[0,0,0],"#2b1a00","Neon",0]]}'),
+  ('head', 'Robot Head', 'Beep boop, but bigger.', '{"hide":true,"parts":[["Block",[1.9,1.5,1.5],[0,0.1,0],[0,0,0],"#9aa5b1","Metal",0],["Block",[1.3,0.35,0.1],[0,0.25,0.78],[0,0,0],"#3fe0ff","Neon",0],["Cylinder",[0.6,0.15,0.15],[0,1.1,0],[0,0,90],"#6b7785","Metal",0],["Ball",[0.3,0.3,0.3],[0,1.45,0],[0,0,0],"#ff3355","Neon",0]]}'),
+  ('torso', 'Robot Torso', 'Shiny metal with a glowing core.', '{"hide":true,"parts":[["Block",[2.05,2.05,1.05],[0,0,0],[0,0,0],"#9aa5b1","Metal",0],["Ball",[0.7,0.7,0.2],[0,0.3,0.52],[0,0,0],"#3fe0ff","Neon",0],["Block",[2.1,0.25,1.1],[0,-0.8,0],[0,0,0],"#6b7785","DiamondPlate",0]]}'),
+  ('rightArm', 'Robot Right Arm', 'Metal arm with a glowing hand.', '{"hide":true,"parts":[["Block",[1,2,1],[0,0.05,0],[0,0,0],"#9aa5b1","Metal",0],["Block",[1.05,0.3,1.05],[0,0,0],[0,0,0],"#6b7785","DiamondPlate",0],["Block",[0.9,0.35,0.9],[0,-1.05,0],[0,0,0],"#3fe0ff","Neon",0]]}'),
+  ('leftArm', 'Robot Left Arm', 'Metal arm with a glowing hand.', '{"hide":true,"parts":[["Block",[1,2,1],[0,0.05,0],[0,0,0],"#9aa5b1","Metal",0],["Block",[1.05,0.3,1.05],[0,0,0],[0,0,0],"#6b7785","DiamondPlate",0],["Block",[0.9,0.35,0.9],[0,-1.05,0],[0,0,0],"#3fe0ff","Neon",0]]}'),
+  ('rightLeg', 'Skeleton Right Leg', 'A thin dark bone leg with a glowing joint.', '{"hide":true,"parts":[["Cylinder",[1.9,0.4,0.4],[0,0,0],[0,0,90],"#1b1f2a","Metal",0],["Ball",[0.55,0.55,0.55],[0,0.05,0],[0,0,0],"#3fa9ff","Neon",0],["Block",[0.9,0.45,0.9],[0,0.75,0],[0,0,0],"#1b1f2a","Metal",0],["Wedge",[0.5,0.3,0.8],[0,-0.9,0.15],[0,0,0],"#1b1f2a","Metal",0]]}'),
+  ('leftLeg', 'Skeleton Left Leg', 'A thin dark bone leg with a glowing joint.', '{"hide":true,"parts":[["Cylinder",[1.9,0.4,0.4],[0,0,0],[0,0,90],"#1b1f2a","Metal",0],["Ball",[0.55,0.55,0.55],[0,0.05,0],[0,0,0],"#3fa9ff","Neon",0],["Block",[0.9,0.45,0.9],[0,0.75,0],[0,0,0],"#1b1f2a","Metal",0],["Wedge",[0.5,0.3,0.8],[0,-0.9,0.15],[0,0,0],"#1b1f2a","Metal",0]]}'),
+  ('leftLeg', 'Peg Leg', 'Arr, matey.', '{"hide":true,"parts":[["Block",[1,0.7,1],[0,0.65,0],[0,0,0],"skin","SmoothPlastic",0],["Cylinder",[1.4,0.35,0.35],[0,-0.35,0],[0,0,90],"#7c5c46","Wood",0]]}');
