@@ -37,11 +37,14 @@ async function tx(fn) {
     await client.query('BEGIN');
     const result = await fn(client);
     await client.query('COMMIT');
+    const after = client.afterCommit; client.afterCommit = null;
+    if (after) for (const f of after) { try { f(); } catch (_) { /* ignore */ } }
     return result;
   } catch (err) {
     try { await client.query('ROLLBACK'); } catch (_) { /* ignore */ }
     throw err;
   } finally {
+    client.afterCommit = null;
     client.release();
   }
 }

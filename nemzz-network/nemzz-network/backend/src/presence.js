@@ -53,5 +53,6 @@ function playingCounts() {
 }
 
 const onlineCount = () => users.size;
+const onlineIds = () => [...users.keys()];
 
-module.exports = { add, remove, isOnline, setPlaying, setShowOnline, visibleStatus, playingCounts, onlineCount };
+module.exports = { add, remove, isOnline, onlineIds, setPlaying, setShowOnline, visibleStatus, playingCounts, onlineCount };

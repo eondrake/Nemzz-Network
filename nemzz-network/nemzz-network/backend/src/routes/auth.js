@@ -19,7 +19,7 @@ const DUMMY_HASH = bcrypt.hashSync('nemzz-dummy-password-1', 10);
 async function meResponse(userId) {
   const r = await db.one(`
     SELECT u.id, u.username, u.email, u.role, u.status, u.suspended_reason, u.email_verified, u.created_at, u.chat_muted_until,
-           (u.password_hash <> '!google') AS has_password, (u.google_sub IS NOT NULL) AS google_linked,
+           (u.password_hash <> '!google') AS has_password, (u.google_sub IS NOT NULL) AS google_linked, u.neblock,
            p.*
       FROM users u JOIN profiles p ON p.user_id = u.id WHERE u.id = $1`, [userId]);
   if (!r) return null;
@@ -29,6 +29,7 @@ async function meResponse(userId) {
     email: r.email,
     role: r.role,
     status: r.status,
+    neblock: Number(r.neblock || 0),
     suspendedReason: r.suspended_reason,
     emailVerified: r.email_verified,
     chatMutedUntil: r.chat_muted_until,

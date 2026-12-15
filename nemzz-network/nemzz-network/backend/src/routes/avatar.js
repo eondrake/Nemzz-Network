@@ -10,6 +10,7 @@ const express = require('express');
 const db = require('../db');
 const { requireAuth, isStaff } = require('../auth');
 const { ah, bad, notFound, forbidden, int, str, bool, rateLimit } = require('../util');
+const economy = require('../economy');
 
 const router = express.Router();
 const BODY_SLOTS = ['head', 'torso', 'leftArm', 'rightArm', 'leftLeg', 'rightLeg'];
@@ -52,7 +53,7 @@ function presentItem(r, owned) {
   return {
     id: r.id, type: r.type, name: r.name, description: r.description, imageUrl: r.image_url, data: r.data || {},
     official: !r.creator_id, creator: r.creator_id ? { id: r.creator_id, username: r.creator_username, displayName: r.creator_display_name || r.creator_username } : null,
-    limited: r.is_limited, stock: r.stock, sold: r.sold, remaining: r.is_limited ? Math.max(0, r.stock - r.sold) : null,
+    price: r.price || 0, limited: r.is_limited, stock: r.stock, sold: r.sold, remaining: r.is_limited ? Math.max(0, r.stock - r.sold) : null,
     enabled: r.enabled, createdAt: r.created_at,
     owned: owned ? !!owned.has(r.id) : undefined, serial: owned && owned.get ? owned.get(r.id) ?? undefined : undefined,
   };
@@ -64,7 +65,7 @@ async function ownedMap(userId) {
   return m;
 }
 // Official free items (not limited) can be worn by everyone without "getting" them first.
-const freeForAll = (r) => !r.creator_id && !r.is_limited;
+const freeForAll = (r) => !r.creator_id && !r.is_limited && !r.price; // free official items don't need to be "got" first
 
 function cleanAvatar(raw) {
   const a = JSON.parse(JSON.stringify(DEFAULT_AVATAR));
@@ -105,7 +106,7 @@ router.put('/me', requireAuth, rateLimit({ name: 'avatar-save', max: 120, window
   // You can only wear items you own (or official free items).
   const ids = [avatar.face, avatar.shirt, avatar.tshirt, avatar.pants, ...avatar.accessories, ...Object.values(avatar.bodyParts)].filter(Boolean);
   if (ids.length) {
-    const rows = await db.many(`SELECT i.id, i.type, i.creator_id, i.is_limited, i.enabled, (ui.user_id IS NOT NULL) AS owned
+    const rows = await db.many(`SELECT i.id, i.type, i.creator_id, i.is_limited, i.enabled, i.price, (ui.user_id IS NOT NULL) AS owned
       FROM avatar_items i LEFT JOIN user_items ui ON ui.item_id = i.id AND ui.user_id = $2 WHERE i.id = ANY($1::bigint[])`, [ids, req.user.id]);
     const byId = new Map(rows.map((r) => [r.id, r]));
     const check = (id, types) => {
@@ -140,7 +141,7 @@ router.get('/look/:userId', ah(async (req, res) => {
 
 // ---------- inventory & catalog ----------
 router.get('/inventory', requireAuth, ah(async (req, res) => {
-  const rows = await db.many(`${ITEM_SELECT} WHERE i.enabled AND (i.id IN (SELECT item_id FROM user_items WHERE user_id = $1) OR (i.creator_id IS NULL AND NOT i.is_limited))
+  const rows = await db.many(`${ITEM_SELECT} WHERE i.enabled AND (i.id IN (SELECT item_id FROM user_items WHERE user_id = $1) OR (i.creator_id IS NULL AND NOT i.is_limited AND i.price = 0))
     ORDER BY i.type, i.created_at DESC`, [req.user.id]);
   const owned = await ownedMap(req.user.id);
   res.json({ items: rows.map((r) => presentItem(r, owned)) });
@@ -216,8 +217,9 @@ router.post('/items', requireAuth, rateLimit({ name: 'item-create', max: 20, win
     if (!staff) throw forbidden('Only admins can create Limited items.');
     limited = true; stock = int(req.body.stock, { name: 'Stock', required: true, min: 1, max: 1000000 });
   }
-  const row = await db.one(`INSERT INTO avatar_items (creator_id, type, name, description, image_url, data, is_limited, stock)
-    VALUES ($1, $2, $3, $4, $5, $6::jsonb, $7, $8) RETURNING *`, [req.user.id, type, name, description, imageUrl, JSON.stringify(data), limited, stock]);
+  const price = int(req.body.price, { min: 0, max: 100000 }) || 0;
+  const row = await db.one(`INSERT INTO avatar_items (creator_id, type, name, description, image_url, data, is_limited, stock, price)
+    VALUES ($1, $2, $3, $4, $5, $6::jsonb, $7, $8, $9) RETURNING *`, [req.user.id, type, name, description, imageUrl, JSON.stringify(data), limited, stock, price]);
   if (!limited) await db.query('INSERT INTO user_items (user_id, item_id) VALUES ($1, $2) ON CONFLICT DO NOTHING', [req.user.id, row.id]);
   const full = await db.one(`${ITEM_SELECT} WHERE i.id = $1`, [row.id]);
   res.status(201).json({ item: presentItem(full, await ownedMap(req.user.id)) });
@@ -236,12 +238,29 @@ router.post('/items/:id/get', requireAuth, rateLimit({ name: 'item-get', max: 12
       if (it.sold >= it.stock) throw bad('Sold out! All copies of this Limited are taken.');
       serial = it.sold + 1;
     }
+    const balance = await economy.charge(c, req.user.id, it.price || 0, { kind: 'item', note: `Bought “${it.name}”`, sellerId: it.creator_id, saleKind: 'item_sale' });
     await c.query('UPDATE avatar_items SET sold = sold + 1 WHERE id = $1', [id]);
     await c.query('INSERT INTO user_items (user_id, item_id, serial) VALUES ($1, $2, $3)', [req.user.id, id, serial]);
-    return { already: false, serial };
+    return { already: false, serial, balance };
   });
   const r = await db.one(`${ITEM_SELECT} WHERE i.id = $1`, [id]);
   res.json({ item: presentItem(r, await ownedMap(req.user.id)), ...result });
+}));
+
+// Creators can change their own item; admins and moderators can change any item (including official ones).
+router.patch('/items/:id', requireAuth, ah(async (req, res) => {
+  const id = int(req.params.id, { required: true, min: 1 });
+  const r = await db.one('SELECT creator_id FROM avatar_items WHERE id = $1', [id]);
+  if (!r) throw notFound('Item not found.');
+  if (r.creator_id !== req.user.id && !isStaff(req.user)) throw forbidden('You can only change items you made.');
+  const sets = []; const vals = [id];
+  if (req.body.price !== undefined) { vals.push(int(req.body.price, { required: true, min: 0, max: 1000000 })); sets.push(`price = $${vals.length}`); }
+  if (req.body.name !== undefined) { vals.push(str(req.body.name, { name: 'Name', min: 1, max: 60 })); sets.push(`name = $${vals.length}`); }
+  if (req.body.description !== undefined) { vals.push(str(req.body.description, { name: 'Description', max: 500 })); sets.push(`description = $${vals.length}`); }
+  if (!sets.length) throw bad('Nothing to change.');
+  await db.query(`UPDATE avatar_items SET ${sets.join(', ')} WHERE id = $1`, vals);
+  const full = await db.one(`${ITEM_SELECT} WHERE i.id = $1`, [id]);
+  res.json({ item: presentItem(full, await ownedMap(req.user.id)) });
 }));
 
 router.delete('/items/:id', requireAuth, ah(async (req, res) => {

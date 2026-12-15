@@ -67,6 +67,7 @@ app.get('/api/config', (_req, res) => res.json({
 app.use('/api/auth', require('./routes/auth').router);
 app.use('/api/users', require('./routes/users'));
 app.use('/api/friends', require('./routes/friends'));
+app.use('/api', require('./routes/economy').router);
 app.use('/api/games', require('./routes/games').router);
 app.use('/api/conversations', require('./routes/messages').router);
 app.use('/api/community', require('./routes/community').router);
@@ -93,6 +94,7 @@ app.use((err, req, res, _next) => {
 // ---------- start ----------
 const server = http.createServer(app);
 socket.init(server, corsOrigin);
+require('./economy').startEarning();
 
 server.listen(config.port, () => {
   console.log(`[nemzz] API + Socket.IO listening on port ${config.port} (${config.nodeEnv})`);

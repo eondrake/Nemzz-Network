@@ -826,6 +826,7 @@ function connectSocket() {
     'game_room:update', 'game_room:message', 'game_room:started', 'game_room:left', 'game:relay', 'session:ready'];
   relay.forEach((ev) => socket.on(ev, (p) => bus.emit(ev, p)));
   socket.on('notification:new', onNotification);
+  socket.on('nb:balance', (p) => { if (p && p.balance !== undefined) setBalance(p.balance, p.gained); });
   Calls.attach(socket);
   socket.on('friends:changed', () => { refreshFriends(); bus.emit('friends:changed'); });
   socket.on('presence:update', onPresence);
@@ -915,7 +916,7 @@ const LOGO = `<svg viewBox="0 0 64 64" aria-hidden="true"><defs><linearGradient 
   <path d="M21 44V20l22 24V20" fill="none" stroke="url(#lg1)" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
 function navItems() {
   const main = [['Home', 'house', '/'], ['Discover', 'compass', '/discover'], ['Games', 'gamepad-2', '/games'], ['Categories', 'layout-grid', '/categories'],
-    ['Multiplayer', 'swords', '/multiplayer'], ['Community', 'messages-square', '/community'], ['Avatar', 'shirt', '/avatar'], ['Catalog', 'shopping-bag', '/catalog'], ['Nemzz Studio', 'pencil-ruler', '/studio']];
+    ['Multiplayer', 'swords', '/multiplayer'], ['Community', 'messages-square', '/community'], ['Avatar', 'shirt', '/avatar'], ['Catalog', 'shopping-bag', '/catalog'], ['Nemzz Studio', 'pencil-ruler', '/studio'], ['Get the app', 'download', '/download']];
   const social = [['Friends', 'users', '/friends', 'friends'], ['Messages', 'message-circle', '/messages', 'msgs'], ['Notifications', 'bell', '/notifications', 'notifs'],
     ['Profile', 'circle-user-round', '/profile'], ['My games', 'upload', '/creator'], ['Settings', 'settings', '/settings']];
   if (isStaff()) social.push(['Admin', 'shield', '/admin']);
@@ -933,6 +934,7 @@ function renderShell() {
   $('#topBrand').innerHTML = LOGO;
   const me = state.me;
   $('#topActions').innerHTML = me ? `
+      <a class="nb-chip" id="nbChip" href="#/neblock" title="Your NEBLOCK" aria-label="NEBLOCK balance">${NB_SVG}<span data-nb>${nbFmt(me.neblock)}</span></a>
       <a class="icon-btn hide-sm" href="#/friends" aria-label="Friends">${ic('users')}<span class="badge hidden" data-badge="friends"></span></a>
       <a class="icon-btn hide-sm" href="#/messages" aria-label="Messages">${ic('message-circle')}<span class="badge hidden" data-badge="msgs"></span></a>
       <a class="icon-btn" href="#/notifications" aria-label="Notifications">${ic('bell')}<span class="badge hidden" data-badge="notifs"></span></a>
@@ -1313,6 +1315,7 @@ async function pageGame(m, _q, tok) {
         <div class="panel"><h2 style="margin-bottom:10px">About this game</h2><div class="muted" style="white-space:pre-wrap;max-width:75ch">${g.description ? linkify(g.description) : 'No description yet.'}</div></div>
         ${g.screenshots.length ? `<div class="panel"><h2 style="margin-bottom:12px">Screenshots</h2><div class="shots">${g.screenshots.map((s) => `<a href="${esc(mediaUrl(s))}" target="_blank" rel="noopener"><img src="${esc(mediaUrl(s))}" alt="Screenshot of ${esc(g.title)}" loading="lazy"></a>`).join('')}</div></div>` : ''}
         ${g.supportsMultiplayer ? `<div class="panel"><div class="section-head"><h2>Open rooms</h2><a href="#/multiplayer">All rooms</a></div><div id="gameRooms">${skelCards(1, 'stack')}</div></div>` : ''}
+        <div class="panel" id="gamePasses"></div>
         <div class="panel" id="reviews"><div class="section-head"><h2>Ratings and reviews</h2></div>
           <div class="row wrap" style="gap:28px;align-items:flex-start">
             <div><div style="font-family:var(--display);font-size:40px;font-weight:700">${g.avgRating ? g.avgRating.toFixed(1) : '–'}</div><div class="muted small">${fmtNum(totalRatings)} ${totalRatings === 1 ? 'rating' : 'ratings'}</div></div>
@@ -1334,6 +1337,7 @@ async function pageGame(m, _q, tok) {
   if ($('#createRoomBtn')) $('#createRoomBtn').onclick = () => createRoomDialog(g);
   if (g.supportsMultiplayer) loadGameRooms(g, tok);
 
+  if ($('#gamePasses')) mountGamePasses(g, $('#gamePasses'));
   // reviews
   const renderMine = () => {
     const box = $('#myReview');
@@ -1581,7 +1585,8 @@ async function pagePlay(m, q, tok) {
     if (!msg || typeof msg !== 'object' || typeof msg.type !== 'string' || !msg.type.startsWith('nemzz:')) return;
     if (msg.type === 'nemzz:hello') {
       const look = studio && state.me ? await myLook() : null;
-      post({ type: 'nemzz:init', version: 1, game: { id: g.id, slug: g.slug, title: g.title, multiplayer: g.supportsMultiplayer },
+      let passes = []; if (state.me) { try { passes = (await api(`/api/games/${g.id}/passes`)).passes.filter((p) => p.owned).map((p) => p.id); } catch (_) { /* no passes */ } }
+      post({ type: 'nemzz:init', version: 1, game: { id: g.id, slug: g.slug, title: g.title, multiplayer: g.supportsMultiplayer }, passes,
         user: state.me ? { id: state.me.id, username: state.me.username, displayName: state.me.displayName, look } : null,
         room: roomForGame(currentRoom), connected: !!(socket && socket.connected) });
     } else if (msg.type === 'nemzz:send') {
@@ -1592,6 +1597,13 @@ async function pagePlay(m, q, tok) {
       post({ type: 'nemzz:room', room: roomForGame(currentRoom) });
     } else if (msg.type === 'nemzz:img' && studio) { // clothing images for avatars in the game
       try { post({ type: 'nemzz:imgr', requestId: msg.requestId, dataUrl: await mediaDataUrl(msg.url) }); } catch (_) { post({ type: 'nemzz:imgr', requestId: msg.requestId, dataUrl: null }); }
+    } else if (msg.type === 'nemzz:buypass') { // a game asks the player to buy one of its game passes
+      let ok = false;
+      if (!state.me) toast('Log in to buy game passes.', 'err');
+      else { try { const list = (await api(`/api/games/${g.id}/passes`)).passes; const p = list.find((x) => x.id === Number(msg.passId)); if (!p) toast('That game pass is not for sale.', 'err'); else ok = p.owned || await buyPass(p); } catch (err) { toastErr(err); } }
+      post({ type: 'nemzz:passr', requestId: msg.requestId, passId: Number(msg.passId), purchased: ok });
+    } else if (msg.type === 'nemzz:anim' && studio) { // published animations by ID
+      try { const r = await api('/api/animations/' + encodeURIComponent(String(msg.id).replace(/\D/g, ''))); post({ type: 'nemzz:animr', requestId: msg.requestId, id: msg.id, data: r.data }); } catch (_) { post({ type: 'nemzz:animr', requestId: msg.requestId, id: msg.id, data: null }); }
     } else if (msg.type === 'nemzz:ds' && studio) { // DataStoreService: each player reads and writes only their own saves
       const reply = (ok, value, error) => post({ type: 'nemzz:dsr', requestId: msg.requestId, ok, value, error });
       if (!state.me) return reply(false, null, 'Log in to save your progress in this game.');
@@ -3029,7 +3041,7 @@ const needAuth = (fn) => (m, q, tok) => {
   return fn(m, q, tok);
 };
 const ROUTES = [
-  [/^\/$/, pageHome], [/^\/discover$/, pageDiscover], [/^\/games$/, pageGames], [/^\/categories$/, pageCategories],
+  [/^\/$/, pageHome], [/^\/neblock$/, needAuth(pageNeblock)], [/^\/download$/, pageDownload], [/^\/discover$/, pageDiscover], [/^\/games$/, pageGames], [/^\/categories$/, pageCategories],
   [/^\/category\/([\w-]+)$/, (m, q, t) => pageGames(m, q, t, m[1])], [/^\/game\/([\w-]+)$/, pageGame], [/^\/play\/([\w-]+)$/, pagePlay],
   [/^\/multiplayer$/, pageMultiplayer], [/^\/room\/([A-Za-z0-9]{6})$/, needAuth(pageRoom)],
   [/^\/friends(?:\/(\w+))?$/, needAuth(pageFriends)], [/^\/messages(?:\/(\d+))?$/, needAuth(pageMessages)],
@@ -3543,9 +3555,8 @@ tool.Activated:Connect(function()
   swinging = true
   hitList = {}
   local hum = tool.Parent:FindFirstChildOfClass("Humanoid")
-  local slash = Instance.new("Animation")
-  slash.AnimationId = "nemzz://anim/toolslash"
-  hum:LoadAnimation(slash):Play()
+  -- Want your own swing? Publish it in the Animation Editor and paste the ID into the Slash animation's AnimationId.
+  hum:LoadAnimation(tool:WaitForChild("Slash")):Play()
   wait(0.45)
   swinging = false
 end)
@@ -3636,7 +3647,7 @@ const ANIM_NINJA = JSON.stringify({ rig: 'R15', length: 0.5, loop: true, priorit
   { t: 0, poses: { LeftUpperArm: [-70, 0, 0], RightUpperArm: [-70, 0, 0], LeftUpperLeg: [-65, 0, 0], RightUpperLeg: [55, 0, 0], RightLowerLeg: [-80, 0, 0], UpperTorso: [-22, 0, 0], Head: [-10, 0, 0] } },
   { t: 0.25, poses: { LeftUpperArm: [-70, 0, 0], RightUpperArm: [-70, 0, 0], LeftUpperLeg: [55, 0, 0], RightUpperLeg: [-65, 0, 0], LeftLowerLeg: [-80, 0, 0], UpperTorso: [-22, 0, 0], Head: [-10, 0, 0] } },
   { t: 0.5, poses: { LeftUpperArm: [-70, 0, 0], RightUpperArm: [-70, 0, 0], LeftUpperLeg: [-65, 0, 0], RightUpperLeg: [55, 0, 0], RightLowerLeg: [-80, 0, 0], UpperTorso: [-22, 0, 0], Head: [-10, 0, 0] } }] });
-const toolNode = (name, tip, handle, src, kids) => SN('Tool', name, { ToolTip: tip }, [SN('Part', 'Handle', Object.assign({ Anchored: false, CanCollide: false, Position: [0, 0, 0] }, handle), kids || []), SScript(name + 'Script', src)]);
+const toolNode = (name, tip, handle, src, kids, extra) => SN('Tool', name, { ToolTip: tip }, [SN('Part', 'Handle', Object.assign({ Anchored: false, CanCollide: false, Position: [0, 0, 0] }, handle), kids || []), ...(extra || []), SScript(name + 'Script', src)]);
 
 // ---- Animation Editor helpers: ready-made poses and the Animation maker (joints use rig-free names) ----
 // SL/SR shoulders, EL/ER elbows, HL/HR hips, KL/KR knees, N neck, W waist, R root. Values: [turnX, turnY, turnZ, moveX, moveY, moveZ].
@@ -3714,7 +3725,7 @@ const STUDIO_TOOLBOX = [
   { cat: 'Items', name: 'Teleporters', icon: 'radio-tower', desc: 'Two linked pads.', node: () => SN('Model', 'Teleporters', {}, [SPart('PadA', [0, 0.5, 0], [6, 1, 6], '#a855f7', 'Neon'), SPart('PadB', [30, 0.5, 0], [6, 1, 6], '#a855f7', 'Neon'), SScript('Teleport', LUA_TELEPORT)]) },
   { cat: 'Items', name: 'Door', icon: 'door-open', desc: 'Press E to open.', node: () => SPart('Door', [0, 5, 0], [8, 10, 1], '#7c5c46', 'WoodPlanks', {}, [SN('ProximityPrompt', 'ProximityPrompt', { ActionText: 'Open', ObjectText: 'Door' }), SScript('DoorScript', LUA_DOOR)]) },
   { cat: 'Items', name: 'Music speaker', icon: 'music', desc: 'Press E to play music.', node: () => SPart('Speaker', [0, 2, 0], [2, 4, 2], '#1b2a35', 'SmoothPlastic', {}, [SN('Sound', 'Sound', { SoundId: 'nemzz://music', Looped: true }), SN('ProximityPrompt', 'ProximityPrompt', { ActionText: 'Play music', ObjectText: 'Speaker' }), SScript('Music', LUA_MUSIC), SN('PointLight', 'Light', { Color: '#a774ff', Range: 10 })]) },
-  { cat: 'Tools', name: 'Sword', icon: 'sword', desc: 'Click to slash. 25 damage per hit.', script: { parent: 'StarterPack', node: () => toolNode('Sword', 'Slash', { Size: [0.4, 4, 0.4], Color: '#d7dde4', Material: 'Metal' }, LUA_SWORD, [SN('Trail', 'Trail', { Color: '#bfe3ff', ColorEnd: '#ffffff', Width: 0.6, Lifetime: 0.25 })]) } },
+  { cat: 'Tools', name: 'Sword', icon: 'sword', desc: 'Click to slash. 25 damage per hit.', script: { parent: 'StarterPack', node: () => toolNode('Sword', 'Slash', { Size: [0.4, 4, 0.4], Color: '#d7dde4', Material: 'Metal' }, LUA_SWORD, [SN('Trail', 'Trail', { Color: '#bfe3ff', ColorEnd: '#ffffff', Width: 0.6, Lifetime: 0.25 })], [SN('Animation', 'Slash', { AnimationId: 'nemzz://anim/toolslash' })]) } },
   { cat: 'Tools', name: 'Laser gun', icon: 'crosshair', desc: 'Click where you aim. 20 damage.', script: { parent: 'StarterPack', node: () => toolNode('LaserGun', 'Pew pew', { Size: [0.5, 0.8, 2], Color: '#1b2a35', Material: 'Metal' }, LUA_LASER) } },
   { cat: 'Tools', name: 'Speed coil', icon: 'gauge', desc: 'Run twice as fast while holding it.', script: { parent: 'StarterPack', node: () => toolNode('SpeedCoil', 'Go fast', { Size: [1, 1.4, 1], Color: '#3fdc6b', Material: 'Neon', Shape: 'Cylinder' }, LUA_COIL('WalkSpeed', 32, 16), [SN('Sparkles', 'Sparkles', { SparkleColor: '#3fdc6b' })]) } },
   { cat: 'Tools', name: 'Gravity coil', icon: 'arrow-up-from-line', desc: 'Jump very high while holding it.', script: { parent: 'StarterPack', node: () => toolNode('GravityCoil', 'Jump high', { Size: [1, 1.4, 1], Color: '#a855f7', Material: 'Neon', Shape: 'Cylinder' }, LUA_COIL('JumpPower', 110, 50)) } },
@@ -4294,7 +4305,7 @@ async function pageStudio(m, _q, tok) {
   const ANIM_SLOTS = ['idle', 'walk', 'run', 'jump', 'fall', 'climb', 'sit'];
   const EASES = ['Linear', 'Sine', 'Quad', 'Back', 'Bounce', 'Elastic', 'Constant'];
   let AE = null;
-  function closeAnimEditor() { if (!AE) return; ed.partHook = null; AE.playing = false; AE.pv.restore(); AE.el.remove(); AE = null; }
+  function closeAnimEditor() { if (!AE) return; ed.partHook = null; ed.pointerHook = null; ed.animOverlay = null; window.__nzRingPoint = null; AE.playing = false; AE.pv.restore(); AE.el.remove(); AE = null; }
   function openAnimEditor(fromAnim) {
     if (testing) return toast('Stop the play test first.', 'err');
     const model = rigOfSel(); if (!model) return toast('Select a rig first. Insert one from AVATAR › R15 Dummy or R6 Dummy.', 'err');
@@ -4305,6 +4316,40 @@ async function pageStudio(m, _q, tok) {
     if (fromAnim && fromAnim.p.AnimationData) { try { const d = JSON.parse(fromAnim.p.AnimationData); if (d && Array.isArray(d.keys)) AE.data = Object.assign(AE.data, d); } catch (_) {} }
     ed.select([model]); try { ed.cam.yaw = 0.55; ed.cam.pitch = 0; ed.focusSelection(); ed.cam.pos = ed.cam.pos.add(new T.V3(0, -3.2, 0)); } catch (_) {}
     renderAnim(); applyAnim();
+    // Moon Animator style rings: red = X, green = Y, blue = Z. Drag a ring to turn the selected joint.
+    const RING_R = 1.35; const RING_COL = [[1, 0.28, 0.28, 1], [0.3, 0.95, 0.35, 1], [0.3, 0.55, 1, 1]];
+    const ringBasis = (f, i) => (i === 0 ? [f.y, f.z] : i === 1 ? [f.x, f.z] : [f.x, f.y]);
+    ed.animOverlay = (api) => {
+      if (!AE || AE.maker) return; const f = AE.pv.jointFrame(AE.joint); if (!f) return;
+      const M = T.M3; const rots = [M.mul(f.m, M.rz(Math.PI / 2)), f.m, M.mul(f.m, M.rx(Math.PI / 2))];
+      for (let i = 0; i < 3; i++) api.mesh('Torus', rots[i], f.p, new T.V3(RING_R, RING_R * 2.2, RING_R), AE.ringDrag === i ? [1, 0.9, 0.2, 1] : AE.ringHover === i ? [1, 1, 1, 1] : RING_COL[i]);
+      api.mesh('Ball', M.I(), f.p, new T.V3(0.25, 0.25, 0.25), [1, 1, 1, 1]);
+    };
+    const ringAt = (x, y) => {
+      const f = AE && !AE.maker && AE.pv.jointFrame(AE.joint); if (!f) return null; let best = null, bd = 10;
+      for (let i = 0; i < 3; i++) {
+        const [u, v] = ringBasis(f, i); let prev = null;
+        for (let k = 0; k <= 48; k++) {
+          const a = k / 48 * Math.PI * 2; const pr = ed.project(f.p.add(u.scale(Math.cos(a) * RING_R)).add(v.scale(Math.sin(a) * RING_R)));
+          if (!pr || pr.z <= 0) { prev = null; continue; }
+          if (prev) { const dx = pr.x - prev.x, dy = pr.y - prev.y; const L = dx * dx + dy * dy || 1; const t = Math.max(0, Math.min(1, ((x - prev.x) * dx + (y - prev.y) * dy) / L)); const d = Math.hypot(prev.x + dx * t - x, prev.y + dy * t - y); if (d < bd) { bd = d; best = i; } }
+          prev = pr;
+        }
+      }
+      return best;
+    };
+    // Test helper: screen point on ring i (used by automated checks only)
+    window.__nzRingPoint = (i, ang) => { const f = AE && AE.pv.jointFrame(AE.joint); if (!f) return null; const [u, v] = ringBasis(f, i); const a = ang || 0.6; return ed.project(f.p.add(u.scale(Math.cos(a) * RING_R)).add(v.scale(Math.sin(a) * RING_R))); };
+    ed.pointerHook = (x, y, e) => {
+      const i = ringAt(x, y); if (i === null || i === undefined) return null;
+      const f = AE.pv.jointFrame(AE.joint); const c = ed.project(f.p); if (!c) return null;
+      const axis = i === 0 ? f.x : i === 1 ? f.y : f.z; const toward = axis.dot(ed.cam.pos.sub(f.p)) > 0 ? -1 : 1;
+      const rect = e.target.getBoundingClientRect(); let lastA = Math.atan2(y - c.y, x - c.x); let v = curPose().slice(); AE.playing = false; AE.ringDrag = i;
+      return {
+        move(_dx, _dy, ev) { const mx = ev.clientX - rect.left, my = ev.clientY - rect.top; const a = Math.atan2(my - c.y, mx - c.x); let d = a - lastA; if (d > Math.PI) d -= Math.PI * 2; if (d < -Math.PI) d += Math.PI * 2; lastA = a; v = v.slice(); v[i] = Math.max(-360, Math.min(360, Math.round((v[i] + toward * d * 180 / Math.PI) * 10) / 10)); setJointPose(AE.joint, v); },
+        end() { AE.ringDrag = null; renderAnim(); },
+      };
+    };
     ed.partHook = (part) => {
       if (!AE || AE.maker || !part.isDescendantOf(AE.model)) return null;
       const n = part.Name === 'HumanoidRootPart' ? (AE.pv.names.includes('UpperTorso') ? 'UpperTorso' : 'Torso') : part.Name;
@@ -4328,7 +4373,7 @@ async function pageStudio(m, _q, tok) {
         <label class="sx-m">Length <input type="number" min="0.1" max="30" step="0.1" value="${d.length}" data-ae-len style="width:56px"> s</label>
         <label class="sx-m"><input type="checkbox" data-ae-loop ${d.loop ? 'checked' : ''}> Loop</label>
         <button class="sx-b pri" data-ae="maker">${ic('wand-sparkles')}Animation maker</button><button class="sx-b" data-ae="poses">${ic('person-standing')}Poses</button>
-        <button class="sx-b" data-ae="load">${ic('folder-open')}Load</button><button class="sx-b" data-ae="save">${ic('save')}Save</button><button class="sx-b pri" data-ae="use">${ic('footprints')}Use in game</button>
+        <button class="sx-b" data-ae="load">${ic('folder-open')}Load</button><button class="sx-b" data-ae="save">${ic('save')}Save</button><button class="sx-b pri" data-ae="publish" title="Upload it and get an animation ID to use anywhere">${ic('upload-cloud')}Publish</button><button class="sx-b pri" data-ae="use">${ic('footprints')}Use in game</button>
         <button class="sx-ib" data-ae="close" title="Close the Animation Editor" aria-label="Close">${ic('x')}</button></div>
       <div class="ae-body"><div class="ae-list"><div class="ae-ruler" data-ruler>${Array.from({ length: Math.floor(d.length / 0.5) + 1 }, (_, i) => `<em style="left:${i * 0.5 * W_}%">${i * 0.5}</em>`).join('')}<i class="ae-time" style="left:${A.t * W_}%"></i></div>${rows}</div>
         ${A.maker ? `<div class="ae-side"><b>Animation maker</b><span class="sx-m">Pick one. It plays right away on the dummy.</span>
@@ -4398,6 +4443,7 @@ async function pageStudio(m, _q, tok) {
       menuAt(b, [...mine.map((a) => [a.parent.Name + ' › ' + a.Name, 'film', () => { const m = AE.model; closeAnimEditor(); ed.select([m]); openAnimEditor(a); }]),
         ...Object.keys(NZE.BUILTIN_ANIMS).map((n) => ['Built-in: ' + n, 'sparkles', () => { const d = NZE.builtinAnim(n, A.pv.type === 'R6' ? 'R6' : 'R15'); A.data = { rig: A.pv.type === 'R6' ? 'R6' : 'R15', length: d.length, loop: d.loop, priority: d.priority, keys: d.keys.map((k) => ({ t: k.t, ease: k.ease, poses: JSON.parse(JSON.stringify(k.poses)) })) }; A.bound = null; A.t = 0; renderAnim(); applyAnim(); }])]);
     } else if (act === 'save') saveAnim();
+    else if (act === 'publish') publishAnim();
     else if (act === 'use') menuAt(b, ANIM_SLOTS.map((s) => ['Use as ' + s, 'footprints', () => useAnimAs(s)]));
   });
   const animJson = () => JSON.stringify({ rig: AE.data.rig, length: AE.data.length, loop: AE.data.loop, priority: AE.data.priority, keys: AE.data.keys });
@@ -4407,6 +4453,31 @@ async function pageStudio(m, _q, tok) {
     if (!a) { const name = (prompt('Name for this animation:', 'MyAnimation') || '').trim().slice(0, 60); if (!name) return; a = ed.insert('Animation', W().S.ReplicatedStorage); if (!a) return; ed.setPropMany([a], 'Name', name); AE.bound = a; }
     ed.setPropMany([a], 'AnimationData', animJson()); explorerDirty = true; renderAnim();
     addLog('ok', `Saved ${a.Name} in ${a.parent.Name}. Play it from a script: humanoid:LoadAnimation(game.ReplicatedStorage.${a.Name}):Play()`);
+  }
+  async function publishAnim() {
+    if (!AE.data.keys.length) return toast('Add at least one keyframe first.', 'err');
+    const name = (prompt('Name for this animation:', AE.bound ? AE.bound.Name : 'MyAnimation') || '').trim().slice(0, 60); if (!name) return;
+    let r; try { r = await api('/api/animations', { method: 'POST', body: { name, data: JSON.parse(animJson()) } }); } catch (e) { return toastErr(e); }
+    const id = r.animationId; addLog('ok', `Published “${name}”: ${id}`);
+    const tools = [];
+    const walk = (i) => { for (const c of i.children) { if (c.ClassName === 'Animation') tools.push(c); walk(c); } }; walk(W().S.Workspace.parent);
+    openModal({ title: 'Animation published',
+      body: `<div class="stack" style="gap:12px"><p class="muted small">Paste this ID into an Animation’s <b>AnimationId</b> to use it in any game, in a tool, or as a walk.</p>
+        <div class="row" style="gap:8px"><input class="input" id="apId" readonly value="${esc(id)}" style="font-family:ui-monospace,monospace"><button class="btn" id="apCopy">${ic('copy')}Copy</button></div>
+        ${tools.length ? `<label class="field">Or put it on an Animation in this game<select class="input" id="apOn"><option value="">(none)</option>${tools.map((a, k) => `<option value="${k}">${esc(a.parent.Name + ' › ' + a.Name)}</option>`).join('')}</select></label>` : ''}
+        <details><summary class="small">Script example (a sword)</summary><pre class="small" style="white-space:pre-wrap;background:#101116;padding:10px;border-radius:10px">local tool = script.Parent
+local anim = Instance.new("Animation")
+anim.AnimationId = "${esc(id)}"
+tool.Activated:Connect(function()
+  local hum = tool.Parent:FindFirstChildOfClass("Humanoid")
+  hum:LoadAnimation(anim):Play()
+end)</pre></details></div>`,
+      foot: `<button class="btn primary" id="apDone">${ic('check')}Done</button>`,
+      onMount(mo, close) {
+        $('#apCopy', mo).onclick = async () => { try { await navigator.clipboard.writeText(id); toast('Animation ID copied.', 'ok'); } catch (_) { $('#apId', mo).select(); } };
+        $('#apDone', mo).onclick = () => { const sel2 = $('#apOn', mo); if (sel2 && sel2.value !== '') { const a = tools[+sel2.value]; ed.setPropMany([a], 'AnimationId', id); ed.setPropMany([a], 'AnimationData', ''); addLog('ok', `${a.parent.Name} › ${a.Name} now uses ${id}.`); explorerDirty = true; propsDirty = true; } close(); };
+      } });
+    icons();
   }
   function useAnimAs(slot) {
     if (!AE.data.keys.length) return toast('Add at least one keyframe first.', 'err');
@@ -4436,6 +4507,7 @@ async function pageStudio(m, _q, tok) {
         <label class="check" id="paHideF"><input type="checkbox" id="paHide" checked>Hide the normal body part (turn this off to add on top of it)</label>
         <label class="field">Name<input class="input" id="paName" maxlength="60" placeholder="My cool part"></label>
         <label class="field">Description<input class="input" id="paDesc" maxlength="500"></label>
+        <label class="field">Price in NEBLOCK (0 = free; you get 70% of each sale)<input class="input" id="paPrice" type="number" min="0" max="100000" value="0"></label>
         <label class="check"><input type="checkbox" id="paRights">I made this, and it follows the community rules.</label>
         <div class="form-msg err" id="paMsg"></div></div>`,
       foot: `<button class="btn ghost" data-close>Cancel</button><button class="btn primary" id="paGo">${ic('crown')}Publish</button>`,
@@ -4458,7 +4530,7 @@ async function pageStudio(m, _q, tok) {
           else { if (!mine.length) { msg.textContent = 'Select the parts of your hat or accessory first.'; return; } data = NZE.accessoryFromParts(dummy, mine, $('#paAt', mo).value); }
           e.target.disabled = true; msg.textContent = '';
           try {
-            const r = await api('/api/avatar/items', { method: 'POST', body: { type, name, description: $('#paDesc', mo).value, data } });
+            const r = await api('/api/avatar/items', { method: 'POST', body: { type, name, description: $('#paDesc', mo).value, price: Math.max(0, Math.round(+$('#paPrice', mo).value) || 0), data } });
             close(); addLog('ok', `Published “${r.item.name}” to the Catalog. It’s in your inventory — wear it from the Avatar page.`);
             openModal({ title: 'Published!', body: `<p class="muted">“${esc(r.item.name)}” is in the Catalog now, and it’s already yours.</p>`, foot: `<button class="btn ghost" data-close>Keep building</button><a class="btn primary" href="#/avatar?tab=${body ? 'parts' : 'acc'}" target="_blank">${ic('shirt')}Wear it</a>` });
           } catch (err) { msg.textContent = err.message || 'Could not publish.'; e.target.disabled = false; }
@@ -4850,6 +4922,8 @@ async function pageStudio(m, _q, tok) {
     const post = (m2) => { try { testing.frame.contentWindow.postMessage(m2, '*'); } catch (_) { /* gone */ } };
     if (msg.type === 'nemzz:log') addLog(['print', 'info'].includes(msg.kind) ? '' : msg.kind, String(msg.text || '').slice(0, 2000));
     else if (msg.type === 'nemzz:hello') post({ type: 'nemzz:init', version: 1, user: { id: state.me.id, username: state.me.username, displayName: state.me.displayName, look: MY_LOOK }, room: null, connected: true });
+    else if (msg.type === 'nemzz:anim') api('/api/animations/' + encodeURIComponent(String(msg.id).replace(/\D/g, ''))).then((r) => post({ type: 'nemzz:animr', requestId: msg.requestId, id: msg.id, data: r.data })).catch(() => post({ type: 'nemzz:animr', requestId: msg.requestId, id: msg.id, data: null }));
+    else if (msg.type === 'nemzz:buypass') { toast(`Test purchase of game pass ${Number(msg.passId)}: nothing is charged in a play test.`, 'info'); post({ type: 'nemzz:passr', requestId: msg.requestId, passId: Number(msg.passId), purchased: true }); }
     else if (msg.type === 'nemzz:img') { mediaDataUrl(msg.url).then((d) => post({ type: 'nemzz:imgr', requestId: msg.requestId, dataUrl: d })).catch(() => post({ type: 'nemzz:imgr', requestId: msg.requestId, dataUrl: null })); }
     else if (msg.type === 'nemzz:ds') {
       const k = String(msg.store) + '/' + String(msg.key); let value = null;
@@ -5222,8 +5296,8 @@ function catCard(it) {
   return `<button class="cat-card" data-open="${it.id}">${it.limited ? '<span class="av-badge">LIMITED</span>' : ''}${it.owned ? `<span class="av-check">${ic('check')}</span>` : ''}
     <div class="im" data-thumb="${itemMini(it)}">${ic('loader')}</div>
     <div class="bd"><b class="small" style="display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(it.name)}</b>
-    <div class="tiny muted" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${it.creator ? 'by @' + esc(it.creator.username) : 'by Nemzz'} · ${esc(TYPE_LABEL[it.type])}</div>
-    <div class="tiny" style="margin-top:4px;color:${it.limited ? (it.remaining > 0 ? 'var(--warn)' : 'var(--bad)') : 'var(--ok)'};font-weight:700">${it.limited ? esc(left) : 'Free'}</div></div></button>`;
+    <div class="tiny muted" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${it.creator ? 'by @' + esc(it.creator.username) : 'by Nemzz'} · ${esc(TYPE_LABEL[it.type])}</div>${it.owned ? '<div class="small"><span class="tag ok">Owned</span></div>' : it.price ? `<div class="small">${nbTag(it.price)}</div>` : ''}
+    <div class="tiny" style="margin-top:4px;color:${it.limited ? (it.remaining > 0 ? 'var(--warn)' : 'var(--bad)') : 'var(--ok)'};font-weight:700">${it.limited ? esc(left) : it.price ? '' : 'Free'}</div></div></button>`;
 }
 async function pageCatalog(m, q, tok) {
   avCss();
@@ -5254,13 +5328,13 @@ async function pageCatalog(m, q, tok) {
 async function openCatalogItem(id, onChange) {
   let r; try { r = await api('/api/avatar/items/' + id); } catch (e) { return toastErr(e); }
   const it = r.item; const mine = state.me && it.creator && it.creator.id === state.me.id;
-  const can = (it.official && !it.limited) || it.owned;
+  const can = (it.official && !it.limited && !it.price) || it.owned;
   openModal({
     title: it.name, wide: true,
     body: `<div class="grid" style="grid-template-columns:minmax(200px,300px) 1fr;gap:20px">
       <div class="av-item" style="cursor:default;padding:10px"><div class="im" data-thumb="${itemMini(it)}" style="aspect-ratio:1">${ic('loader')}</div></div>
       <div class="stack" style="gap:10px">
-        <div class="row wrap" style="gap:6px"><span class="tag">${esc(TYPE_LABEL[it.type])}</span>${it.limited ? `<span class="tag warn">${ic('gem')}Limited</span>` : ''}<span class="tag ok">Free</span></div>
+        <div class="row wrap" style="gap:6px"><span class="tag">${esc(TYPE_LABEL[it.type])}</span>${it.limited ? `<span class="tag warn">${ic('gem')}Limited</span>` : ''}${nbTag(it.price)}${mine || isStaff() ? `<button class="btn sm ghost" id="ciPrice">${ic('pencil')}Change price</button>` : ''}</div>
         <div class="small muted">${it.creator ? `Made by <a href="#/profile/${esc(it.creator.username)}" style="color:var(--accent-hi)">@${esc(it.creator.username)}</a>` : 'Made by Nemzz'} · ${timeAgo(it.createdAt)}</div>
         ${it.description ? `<p class="small" style="white-space:pre-wrap">${esc(it.description)}</p>` : ''}
         ${it.limited ? `<div class="notice ${it.remaining > 0 ? 'info' : 'warn'} small">${ic('gem')}<div><b>${it.remaining > 0 ? `${fmtNum(it.remaining)} of ${fmtNum(it.stock)} left` : 'Sold out'}</b><div class="muted">Each copy has its own number. ${it.serial ? `You own copy <b>#${it.serial}</b>.` : ''}</div></div></div>
@@ -5268,15 +5342,21 @@ async function openCatalogItem(id, onChange) {
         <div class="form-msg" id="ciMsg"></div>
       </div></div>`,
     foot: `${state.me ? `<button class="btn ghost" id="ciReport">${ic('flag')}Report</button>` : ''}${mine || isStaff() ? `<button class="btn danger" id="ciDel">${ic('trash-2')}Remove</button>` : ''}
-      ${!state.me ? `<a class="btn primary" href="#/login">Log in to get it</a>` : can ? `<a class="btn primary" href="#/avatar?tab=${it.type === 'hat' || it.type === 'accessory' ? 'acc' : it.type}">${ic('shirt')}Wear it</a>` : it.limited && it.remaining <= 0 ? '<button class="btn" disabled>Sold out</button>' : `<button class="btn primary" id="ciGet">${ic('download')}Get for free</button>`}`,
+      ${!state.me ? `<a class="btn primary" href="#/login">Log in to get it</a>` : can ? `<a class="btn primary" href="#/avatar?tab=${it.type === 'hat' || it.type === 'accessory' ? 'acc' : it.type}">${ic('shirt')}Wear it</a>` : it.limited && it.remaining <= 0 ? '<button class="btn" disabled>Sold out</button>' : (it.price ? `<button class="btn primary" id="ciGet">${NB_SVG}Buy for ${nbFmt(it.price)}</button>` : `<button class="btn primary" id="ciGet">${ic('download')}Get for free</button>`)}`,
     onMount(mo, close) {
       fillThumbs(mo);
       if ($('#ciReport', mo)) $('#ciReport', mo).onclick = () => { close(); reportDialog('item', it.id); };
       if ($('#ciDel', mo)) $('#ciDel', mo).onclick = async () => { if (!await confirmDialog(`Remove “${it.name}” from the catalog? Players who own it can’t wear it anymore.`, { danger: true, confirmLabel: 'Remove' })) return; try { await api('/api/avatar/items/' + it.id, { method: 'DELETE' }); toast('Item removed.', 'ok'); if (onChange) onChange(); } catch (e) { toastErr(e); } };
+      if ($('#ciPrice', mo)) $('#ciPrice', mo).onclick = async () => {
+        const v = await promptDialog({ title: `Price of “${it.name}”`, label: 'NEBLOCK (0 = free). Creators get 70% of each sale.', value: String(it.price || 0), confirmLabel: 'Save price' });
+        if (v === null || v === undefined) return; const n = Math.max(0, Math.min(1000000, Math.round(+v) || 0));
+        try { await api('/api/avatar/items/' + it.id, { method: 'PATCH', body: { price: n } }); close(); toast(n ? `Price set to ${nbFmt(n)} NEBLOCK.` : 'It is free now.', 'ok'); if (onChange) onChange(); openCatalogItem(it.id, onChange); } catch (err) { toastErr(err); }
+      };
       if ($('#ciGet', mo)) $('#ciGet', mo).onclick = async (e) => {
+        if (it.price && !await confirmPurchase({ name: it.name, price: it.price, what: TYPE_LABEL[it.type] })) return;
         e.target.disabled = true;
         try {
-          const g = await api(`/api/avatar/items/${it.id}/get`, { method: 'POST' }); close();
+          const g = await api(`/api/avatar/items/${it.id}/get`, { method: 'POST' }); close(); if (g.balance !== undefined && g.balance !== null) setBalance(g.balance);
           toast(g.serial ? `You got copy #${g.serial} of ${it.name}!` : `${it.name} is in your inventory.`, 'ok', { actions: [{ label: 'Wear it', onClick: () => navigate('/avatar?tab=' + (it.type === 'hat' || it.type === 'accessory' ? 'acc' : it.type)) }] });
           if (onChange) onChange();
         } catch (err) { $('#ciMsg', mo).className = 'form-msg err'; $('#ciMsg', mo).textContent = err.message; e.target.disabled = false; }
@@ -5302,6 +5382,7 @@ async function pageCatalogCreate(_m, q, tok) {
         <div class="panel stack" style="gap:12px">
           <label class="field">Name<input class="input" id="ucName" maxlength="60" placeholder="Cool red hoodie"></label>
           <label class="field">Description<textarea class="input" id="ucDesc" maxlength="500" style="min-height:70px"></textarea></label>
+          <label class="field">Price in NEBLOCK (0 = free)<input class="input" id="ucPrice" type="number" min="0" max="100000" value="0"><span class="tiny muted">You get 70% every time someone buys it.</span></label>
           ${staff ? `<label class="check"><input type="checkbox" id="ucLim">Limited (free, but only a set number of copies)</label><label class="field" id="ucStockF" style="display:none">How many copies<input class="input" id="ucStock" type="number" min="1" max="1000000" value="100"></label>` : ''}
           <label class="check"><input type="checkbox" id="ucRights">I made this myself and it follows the community rules (no hate, no adult content, no copied logos).</label>
           <div class="form-msg err" id="ucMsg"></div>
@@ -5414,7 +5495,7 @@ async function pageCatalogCreate(_m, q, tok) {
     e.target.disabled = true;
     try {
       const extra = await getResult();
-      const body = Object.assign({ type: kind, name, description: $('#ucDesc').value }, extra);
+      const body = Object.assign({ type: kind, name, description: $('#ucDesc').value, price: Math.max(0, Math.round(+$('#ucPrice').value) || 0) }, extra);
       if ($('#ucLim') && $('#ucLim').checked) { body.limited = true; body.stock = +$('#ucStock').value || 1; }
       const r = await api('/api/avatar/items', { method: 'POST', body });
       THUMBS.delete(r.item.id);
@@ -6273,7 +6354,7 @@ async function pageStudio2D(proj, tok) {
         return `<input ${a} value="${esc(String(v ?? ''))}">`;
     }
   }
-  const PLABEL = { obj: 'Object', a: 'Object', b: 'Other object', target: 'Target', key: 'Key', cmp: 'Compare', op: 'How', value: 'Value', name: 'Name', scene: 'Scene', anim: 'Animation', s: 'Seconds', pct: 'Chance (%)', x: 'X', y: 'Y', dx: 'Move X by', dy: 'Move Y by', vx: 'Speed X', vy: 'Speed Y', speed: 'Speed (px/s)', power: 'Power (1 = normal)', on: 'On', v: 'Value', text: 'Text', color: 'Color', layer: 'Layer', d: 'Distance (px)', axis: 'Axis', i: 'Strength', t: 'Seconds', z: 'Zoom', sound: 'Sound', music: 'Music', n: 'How many', prop: 'Property', to: 'To', key2: 'Key', a2: 'A' };
+  const PLABEL = { obj: 'Object', a: 'Object', b: 'Other object', target: 'Target', key: 'Key', cmp: 'Compare', op: 'How', value: 'Value', name: 'Name', scene: 'Scene', anim: 'Animation', s: 'Seconds', pct: 'Chance (%)', x: 'X', y: 'Y', dx: 'Move X by', dy: 'Move Y by', vx: 'Speed X', vy: 'Speed Y', speed: 'Speed (px/s)', power: 'Power (1 = normal)', on: 'On', v: 'Value', text: 'Text', color: 'Color', layer: 'Layer', d: 'Distance (px)', axis: 'Axis', i: 'Strength', t: 'Seconds', z: 'Zoom', sound: 'Sound', music: 'Music', n: 'How many', prop: 'Property', to: 'To', key2: 'Key', a2: 'A', id: 'Game pass ID (on your game page)' };
   function pickItem(kind, existing, onOk) {
     const CAT = kind === 'cond' ? NZ2.CONDS : NZ2.ACTS;
     let id = existing ? existing.id : null; let args = existing ? JSON.parse(JSON.stringify(existing.args || {})) : {}; let not = existing ? !!existing.not : false;
@@ -6381,6 +6462,8 @@ async function pageStudio2D(proj, tok) {
     const post = (m2) => { try { testing.frame.contentWindow.postMessage(m2, '*'); } catch (_) {} };
     if (msg.type === 'nemzz:log') out(['print', 'info'].includes(msg.kind) ? '' : msg.kind, String(msg.text || '').slice(0, 2000));
     else if (msg.type === 'nemzz:hello') post({ type: 'nemzz:init', version: 1, user: { id: state.me.id, username: state.me.username, displayName: state.me.displayName }, room: null, connected: true });
+    else if (msg.type === 'nemzz:anim') api('/api/animations/' + encodeURIComponent(String(msg.id).replace(/\D/g, ''))).then((r) => post({ type: 'nemzz:animr', requestId: msg.requestId, id: msg.id, data: r.data })).catch(() => post({ type: 'nemzz:animr', requestId: msg.requestId, id: msg.id, data: null }));
+    else if (msg.type === 'nemzz:buypass') { toast(`Test purchase of game pass ${Number(msg.passId)}: nothing is charged in a play test.`, 'info'); post({ type: 'nemzz:passr', requestId: msg.requestId, passId: Number(msg.passId), purchased: true }); }
     else if (msg.type === 'nemzz:img') mediaDataUrl(msg.url).then((d) => post({ type: 'nemzz:imgr', requestId: msg.requestId, dataUrl: d })).catch(() => post({ type: 'nemzz:imgr', requestId: msg.requestId, dataUrl: null }));
     else if (msg.type === 'nemzz:ds') { const k = String(msg.key); let value = null; if (msg.op === 'set') memStore.set(k, msg.value); else value = memStore.has(k) ? memStore.get(k) : null; post({ type: 'nemzz:dsr', requestId: msg.requestId, ok: true, value }); }
   };
@@ -6630,6 +6713,126 @@ const Calls = (() => {
   window.addEventListener('beforeunload', () => { if (cur && cur.id && socket) socket.emit('call:end', { callId: cur.id }); });
   return { start, attach, get active() { return !!(cur || incoming); } };
 })();
+
+// =====================================================================
+// NEBLOCK (currency), game passes, and app downloads
+// =====================================================================
+const NB_SVG = '<svg class="nb-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2l8.66 5v10L12 22l-8.66-5V7z" fill="#8b5cf6"/><path d="M12 6.2l5.3 3.06v6.12L12 18.44l-5.3-3.06V9.26z" fill="#c4b5fd"/><path d="M12 9.4l2.5 1.44v2.88L12 15.16l-2.5-1.44v-2.88z" fill="#5b21b6"/></svg>';
+const nbFmt = (n) => Number(n || 0).toLocaleString('en-US');
+const nbTag = (n) => (n ? `<span class="nb-price">${NB_SVG}${nbFmt(n)}</span>` : '<span class="tag ok">Free</span>');
+const NB_CSS = `.nb-ic{width:16px;height:16px;flex:none;vertical-align:-3px}
+.nb-chip{display:inline-flex;align-items:center;gap:6px;padding:6px 12px;border-radius:999px;background:rgba(139,92,246,.15);border:1px solid rgba(139,92,246,.35);font-weight:800;font-size:14px;color:var(--text);text-decoration:none}
+.nb-chip:hover{background:rgba(139,92,246,.25)}.nb-chip .nb-ic{width:18px;height:18px}
+.nb-chip.pop{animation:nbPop .6s}@keyframes nbPop{0%{transform:scale(1)}40%{transform:scale(1.15)}100%{transform:scale(1)}}
+.nb-price{display:inline-flex;align-items:center;gap:4px;font-weight:800;color:#c4b5fd}
+.nb-big{display:flex;align-items:center;gap:12px;font-size:44px;font-weight:900}.nb-big .nb-ic{width:52px;height:52px}
+.nb-hist{display:flex;flex-direction:column}.nb-hist div{display:flex;justify-content:space-between;gap:12px;padding:10px 0;border-bottom:1px solid var(--line)}
+.nb-plus{color:#4ade80;font-weight:800}.nb-minus{color:#f87171;font-weight:800}
+.gp-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:12px}
+.gp-card{background:var(--night-2);border:1px solid var(--line);border-radius:16px;padding:12px;display:flex;flex-direction:column;gap:8px}
+.gp-card img,.gp-card .ph{width:100%;aspect-ratio:1;border-radius:12px;object-fit:cover;background:linear-gradient(135deg,#3b2a6b,#1d2340);display:flex;align-items:center;justify-content:center}
+.gp-card .ph svg{width:40%;height:40%;opacity:.8}
+.dl-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:16px}
+.dl-card{background:var(--night-2);border:1px solid var(--line);border-radius:20px;padding:22px;display:flex;flex-direction:column;gap:12px}
+.dl-card .big{width:56px;height:56px;border-radius:16px;background:rgba(139,92,246,.18);display:flex;align-items:center;justify-content:center}.dl-card .big svg{width:30px;height:30px}`;
+function nbCss() { if (!document.getElementById('nbCss')) { const s = document.createElement('style'); s.id = 'nbCss'; s.textContent = NB_CSS; document.head.appendChild(s); } }
+nbCss();
+function setBalance(n, gained) {
+  if (!state.me) return; state.me.neblock = Number(n) || 0;
+  $$('[data-nb]').forEach((el) => { el.textContent = nbFmt(state.me.neblock); });
+  const chip = $('#nbChip'); if (chip && gained) { chip.classList.remove('pop'); void chip.offsetWidth; chip.classList.add('pop'); }
+}
+async function refreshBalance() { try { const r = await api('/api/neblock/me'); setBalance(r.balance); return r; } catch (_) { return null; } }
+// A clear "are you sure" for anything that costs NEBLOCK.
+function confirmPurchase({ title, name, price, what }) {
+  return new Promise((resolve) => {
+    let done = false; const bal = state.me ? state.me.neblock || 0 : 0; const enough = bal >= price;
+    openModal({ title: title || 'Buy item',
+      body: `<div class="stack" style="gap:12px;text-align:center;align-items:center"><div class="nb-big">${NB_SVG}${nbFmt(price)}</div>
+        <p>Buy <b>${esc(name)}</b>${what ? ` (${esc(what)})` : ''} for <b>${nbFmt(price)} NEBLOCK</b>?</p>
+        <p class="small muted">You have ${NB_SVG} ${nbFmt(bal)}${enough ? `. After buying: ${nbFmt(bal - price)}.` : '.'}</p>
+        ${enough ? '' : `<div class="notice warn small">${ic('clock')}<div>You need ${nbFmt(price - bal)} more. Everyone earns <b>5 NEBLOCK every 5 minutes</b> they are online on Nemzz.</div></div>`}</div>`,
+      foot: `<button class="btn ghost" data-close>Cancel</button><button class="btn primary" id="cpBuy" ${enough ? '' : 'disabled'}>${NB_SVG}Buy now</button>`,
+      onMount(mo, close) { $('#cpBuy', mo).onclick = () => { done = true; close(); resolve(true); }; },
+      onClose() { if (!done) resolve(false); } });
+  });
+}
+// ---------- wallet page (#/neblock) ----------
+async function pageNeblock(_m, _q, tok) {
+  view(`<div class="page-head"><div><h1>${NB_SVG} NEBLOCK</h1><p>The Nemzz currency. Spend it on avatar items and game passes.</p></div></div><div id="nbBody">${skelCards(2, 'stack')}</div>`);
+  const r = await api('/api/neblock/me').catch((e) => { toastErr(e); return null; }); if (!alive(tok) || !r) return;
+  setBalance(r.balance);
+  const KIND = { online: 'Online reward', item: 'Bought an item', item_sale: 'Someone bought your item', pass: 'Bought a game pass', pass_sale: 'Someone bought your game pass', admin: 'From the Nemzz team' };
+  $('#nbBody').innerHTML = `<div class="two-col"><div class="stack" style="gap:16px">
+      <div class="panel"><div class="small muted">Your balance</div><div class="nb-big" style="margin:6px 0 10px">${NB_SVG}<span data-nb>${nbFmt(r.balance)}</span></div>
+        <div class="notice info small">${ic('clock')}<div>You earn <b>${r.earn.amount} NEBLOCK every ${r.earn.everyMinutes} minutes</b> while you are on Nemzz (any page, or playing a game). Keep the tab open.</div></div></div>
+      <div class="panel"><h2 style="margin-top:0">Spend it</h2><div class="row wrap" style="gap:8px"><a class="btn" href="#/catalog">${ic('shopping-bag')}Catalog</a><a class="btn" href="#/games">${ic('gamepad-2')}Game passes</a></div>
+        <h3>Sell things</h3><p class="small muted">Make clothes, hats, accessories and body parts, and set a price. When someone buys one you get <b>70%</b> of the price. Game creators get 70% of every game pass sold.</p>
+        <div class="row wrap" style="gap:8px"><a class="btn sm" href="#/catalog/create">${ic('paintbrush')}Make clothes</a><a class="btn sm" href="#/studio">${ic('pencil-ruler')}Make in Studio</a></div></div></div>
+    <div class="panel"><h2 style="margin-top:0">History</h2><div class="nb-hist">${r.history.map((h) => `<div><span><b>${esc(KIND[h.kind] || h.kind)}</b><br><span class="tiny muted">${esc(h.note)} · ${timeAgo(h.createdAt)}</span></span><span class="${h.amount >= 0 ? 'nb-plus' : 'nb-minus'}">${h.amount >= 0 ? '+' : ''}${nbFmt(h.amount)}</span></div>`).join('') || '<p class="muted small">Nothing yet. Stay online for 5 minutes to get your first NEBLOCK.</p>'}</div></div></div>`;
+  icons();
+}
+// ---------- game passes on a game page ----------
+async function mountGamePasses(g, box) {
+  let r; try { r = await api(`/api/games/${g.id}/passes`); } catch (_) { box.remove(); return; }
+  if (!r.passes.length && !r.canManage) { box.remove(); return; }
+  const draw = () => {
+    box.innerHTML = `<div class="section-head"><h2>${ic('ticket')} Game passes</h2>${r.canManage ? `<button class="btn sm" id="gpAdd">${ic('plus')}New game pass</button>` : ''}</div>
+      ${r.canManage ? '<p class="tiny muted" style="margin:-6px 0 10px">Players buy passes with NEBLOCK and you get 70%. In Studio scripts: <code>MarketplaceService:UserOwnsGamePassAsync(player.UserId, PASS_ID)</code>. In Nemzz 2D: the “Owns game pass” condition.</p>' : ''}
+      <div class="gp-grid">${r.passes.map((p) => `<div class="gp-card">${p.imageUrl ? `<img src="${esc(mediaUrl(p.imageUrl))}" alt="">` : `<div class="ph">${ic('ticket')}</div>`}
+        <b>${esc(p.name)}</b>${p.description ? `<span class="small muted">${esc(p.description)}</span>` : ''}<span>${nbTag(p.price)}${r.canManage ? ` <span class="tiny muted">· ID ${p.id} · ${fmtNum(p.sold)} sold${p.enabled ? '' : ' · off sale'}</span>` : ''}</span>
+        ${p.owned ? `<span class="tag ok">${ic('check')}Owned</span>` : p.enabled ? `<button class="btn primary sm" data-gpbuy="${p.id}">${NB_SVG}Buy</button>` : ''}
+        ${r.canManage ? `<div class="row" style="gap:6px"><button class="btn sm" data-gpedit="${p.id}">${ic('pencil')}Edit</button><button class="btn sm" data-gpcopy="${p.id}" title="Copy the pass ID">${ic('copy')}ID</button></div>` : ''}</div>`).join('') || '<p class="muted small">No game passes yet.</p>'}</div>`;
+    icons();
+  };
+  const form = (p) => openModal({ title: p ? 'Edit game pass' : 'New game pass',
+    body: `<div class="stack" style="gap:12px"><label class="field">Name<input class="input" id="gpName" maxlength="60" value="${esc(p ? p.name : '')}" placeholder="VIP"></label>
+      <label class="field">What it gives<textarea class="input" id="gpDesc" maxlength="500" placeholder="Double coins and a golden name tag">${esc(p ? p.description : '')}</textarea></label>
+      <label class="field">Price (NEBLOCK)<input class="input" id="gpPrice" type="number" min="1" max="1000000" value="${p ? p.price : 50}"></label>
+      <div class="row" style="gap:8px;align-items:center"><button class="btn sm" type="button" id="gpImg">${ic('image')}Picture</button><span class="tiny muted" id="gpImgS">${p && p.imageUrl ? 'Picture set' : 'Optional'}</span></div>
+      ${p ? `<label class="check"><input type="checkbox" id="gpOn" ${p.enabled ? 'checked' : ''}>On sale</label>` : ''}<div class="form-msg err" id="gpMsg"></div></div>`,
+    foot: `<button class="btn ghost" data-close>Cancel</button><button class="btn primary" id="gpSave">${ic('check')}${p ? 'Save' : 'Create'}</button>`,
+    onMount(mo, close) {
+      let img = p ? p.imageUrl : null;
+      $('#gpImg', mo).onclick = async () => { try { const u = await pickImage({ maxDim: 512, label: 'game pass' }); if (u) { img = u; $('#gpImgS', mo).textContent = 'Picture set'; } } catch (e) { toastErr(e); } };
+      $('#gpSave', mo).onclick = async (e) => {
+        e.target.disabled = true; const body = { name: $('#gpName', mo).value.trim(), description: $('#gpDesc', mo).value.trim(), price: +$('#gpPrice', mo).value, imageUrl: img };
+        if (p) body.enabled = $('#gpOn', mo).checked;
+        try { if (p) await api('/api/passes/' + p.id, { method: 'PATCH', body }); else await api(`/api/games/${g.id}/passes`, { method: 'POST', body }); close(); r = await api(`/api/games/${g.id}/passes`); draw(); toast(p ? 'Game pass saved.' : 'Game pass created.', 'ok'); }
+        catch (err) { $('#gpMsg', mo).textContent = err.message; e.target.disabled = false; }
+      };
+    } });
+  box.onclick = async (e) => {
+    const b = e.target.closest('[data-gpbuy]'); if (b) { if (!state.me) return navigate('/login'); const p = r.passes.find((x) => x.id === +b.dataset.gpbuy); if (await buyPass(p)) { r = await api(`/api/games/${g.id}/passes`); draw(); } return; }
+    const ed = e.target.closest('[data-gpedit]'); if (ed) return form(r.passes.find((x) => x.id === +ed.dataset.gpedit));
+    const cp = e.target.closest('[data-gpcopy]'); if (cp) { try { await navigator.clipboard.writeText(cp.dataset.gpcopy); toast('Pass ID copied: ' + cp.dataset.gpcopy, 'ok'); } catch (_) { toast('Pass ID: ' + cp.dataset.gpcopy, 'info'); } return; }
+    if (e.target.closest('#gpAdd')) form(null);
+  };
+  draw();
+}
+async function buyPass(p) {
+  if (!p) return false;
+  if (!await confirmPurchase({ title: 'Buy game pass', name: p.name, price: p.price, what: 'game pass' })) return false;
+  try { const r = await api(`/api/passes/${p.id}/buy`, { method: 'POST' }); if (r.balance !== undefined && r.balance !== null) setBalance(r.balance); toast(`You own “${p.name}” now!`, 'ok'); return true; }
+  catch (e) { toastErr(e); return false; }
+}
+// ---------- downloads (#/download) ----------
+const APP_DOWNLOADS = { windows: 'downloads/NemzzNetwork-Setup.exe', android: 'downloads/NemzzNetwork.apk' };
+function pageDownload() {
+  const ua = navigator.userAgent; const isAndroid = /Android/i.test(ua); const isIOS = /iPhone|iPad|iPod/i.test(ua);
+  view(`<div class="page-head"><div><h1>Get the Nemzz app</h1><p>Play Nemzz Network on your computer or your Android phone.</p></div></div>
+    <div class="dl-grid">
+      <div class="dl-card"><div class="big">${ic('monitor')}</div><h2 style="margin:0">Windows PC</h2><p class="small muted">For Windows 10 and 11. Download, open the file, and follow the installer.</p>
+        <a class="btn primary" href="${APP_DOWNLOADS.windows}" download>${ic('download')}Download for PC (.exe)</a>
+        <p class="tiny muted">Windows may say “Windows protected your PC” because the app is new. Click <b>More info</b>, then <b>Run anyway</b>.</p></div>
+      <div class="dl-card"><div class="big">${ic('smartphone')}</div><h2 style="margin:0">Android</h2><p class="small muted">Download the app file on your phone, open it, and tap Install.</p>
+        <a class="btn primary" href="${APP_DOWNLOADS.android}" download>${ic('download')}Download for Android (.apk)</a>
+        <p class="tiny muted">If your phone asks, allow your browser to “install unknown apps” for this one download.</p></div>
+      <div class="dl-card"><div class="big">${ic('globe')}</div><h2 style="margin:0">${isIOS ? 'iPhone and iPad' : 'Any browser'}</h2><p class="small muted">No download needed: Nemzz runs right here in the browser.${isIOS ? ' On iPhone, tap Share › Add to Home Screen to get an app icon.' : ''}</p>
+        <a class="btn" href="#/">${ic('play')}Play in the browser</a></div>
+    </div>${isAndroid ? `<p class="small muted" style="margin-top:14px">${ic('info')} You are on Android: the Android download is the one for you.</p>` : ''}`);
+  icons();
+}
 
 boot();
 </script>
@@ -8130,7 +8333,7 @@ const CLS = {
     events: ['Died', 'HealthChanged', 'Jumping', 'Running', 'StateChanged', 'MoveToFinished', 'Seated', 'AnimationPlayed', 'Touched'],
   },
   Animator: { base: 'Instance', icon: 'clapperboard', insert: 'Animation', props: {}, events: ['AnimationPlayed'] },
-  Animation: { base: 'Instance', icon: 'film', insert: 'Animation', props: { AnimationId: P('s', '', { cat: 'Data', options: ['', 'nemzz://emote/wave', 'nemzz://emote/point', 'nemzz://emote/cheer', 'nemzz://emote/dance', 'nemzz://emote/dance2', 'nemzz://emote/dance3', 'nemzz://emote/laugh', 'nemzz://anim/idle', 'nemzz://anim/walk', 'nemzz://anim/run', 'nemzz://anim/jump', 'nemzz://anim/fall', 'nemzz://anim/climb', 'nemzz://anim/sit', 'nemzz://anim/toolslash'], hint: 'Built-in id, or leave empty and use the Animation Editor' }), AnimationData: P('src', '', { hidden: true }) } },
+  Animation: { base: 'Instance', icon: 'film', insert: 'Animation', props: { AnimationId: P('s', '', { cat: 'Data', options: ['', 'nemzz://emote/wave', 'nemzz://emote/point', 'nemzz://emote/cheer', 'nemzz://emote/dance', 'nemzz://emote/dance2', 'nemzz://emote/dance3', 'nemzz://emote/laugh', 'nemzz://anim/idle', 'nemzz://anim/walk', 'nemzz://anim/run', 'nemzz://anim/jump', 'nemzz://anim/fall', 'nemzz://anim/climb', 'nemzz://anim/sit', 'nemzz://anim/toolslash'], hint: 'A built-in id, or a published one like nemzz://anim/12 (Animation Editor › Publish)' }), AnimationData: P('src', '', { hidden: true }) } },
   Tool: { base: 'Instance', icon: 'sword', insert: 'Tools', props: { ToolTip: P('s', '', { cat: 'Data' }), RequiresHandle: P('b', true, { cat: 'Behavior' }), Enabled: P('b', true, { cat: 'Behavior' }), ManualActivationOnly: P('b', false, { cat: 'Behavior' }), CanBeDropped: P('b', false, { cat: 'Behavior', hidden: true }), GripPos: P('v3', [0, 0, 0], { cat: 'Grip' }), GripOrientation: P('v3', [0, 0, 0], { cat: 'Grip' }) }, events: ['Activated', 'Deactivated', 'Equipped', 'Unequipped'] },
   Seat: { base: 'BasePart', icon: 'armchair', insert: 'Parts', defaults: { Size: [2, 1, 2], Anchored: true, Color: '#7c5c46' }, props: { Disabled: P('b', false, { cat: 'Behavior' }) } },
   VehicleSeat: { base: 'BasePart', icon: 'car-front', insert: 'Parts', defaults: { Size: [2, 1, 2], Anchored: true, Color: '#1b2a35' }, props: { Disabled: P('b', false, { cat: 'Behavior' }), MaxSpeed: P('n', 40, { cat: 'Control' }), Torque: P('n', 10, { cat: 'Control' }), TurnSpeed: P('n', 1.2, { cat: 'Control' }), HeadsUpDisplay: P('b', true, { cat: 'Control' }), Throttle: P('i', 0, { runtime: true }), Steer: P('i', 0, { runtime: true }) } },
@@ -8890,7 +9093,7 @@ Object.assign(World.prototype, {
     this.sched = new Scheduler((msg, script) => W.out('error', toStr(msg), script ? script.fullName() : ''));
     const gn = 1000 + Math.floor(Math.random() * 9000);
     this.user = opts.user || { id: -gn, username: 'Guest' + gn, displayName: 'Guest ' + gn };
-    this.keys = new Set(); this.ctls = new Map(); this.touching = new Map(); this.dsPending = new Map(); this.dsSeq = 0; this.scriptsRun = new Set();
+    this.keys = new Set(); this.ctls = new Map(); this.touching = new Map(); this.dsPending = new Map(); this.dsSeq = 0; this.ownedPasses = new Set(); this.passWait = new Map(); this.scriptsRun = new Set();
     const G = makeGlobals(this.sched, (k, s) => W.out(k, s));
     makeTypeGlobals(G);
     const shared = new LT();
@@ -8981,7 +9184,13 @@ Object.assign(World.prototype, {
       GetOrderedDataStore: (_s, name) => W.dataStore('o:' + toStr(name)),
       GetRequestBudgetForRequestType: () => 60,
     });
-    const market = svcObj('MarketplaceService', { $events: ['PromptProductPurchaseFinished', 'PromptGamePassPurchaseFinished'], UserOwnsGamePassAsync: () => false, PromptProductPurchase: () => { W.out('warn', 'Purchases are not available in Nemzz Studio games.'); }, PromptGamePassPurchase: () => { W.out('warn', 'Purchases are not available in Nemzz Studio games.'); }, GetProductInfo: () => new LT() });
+    const market = svcObj('MarketplaceService', { $events: ['PromptProductPurchaseFinished', 'PromptGamePassPurchaseFinished'], UserOwnsGamePassAsync: (_s, uid, pid) => { const u = tonum(uid); return (u === undefined || !W.user || u === W.user.id) && W.ownedPasses.has(tonum(pid)); },
+      PromptProductPurchase: () => { W.out('warn', 'Developer products are not available yet. Use game passes.'); },
+      PromptGamePassPurchase: (_s, plr, pid) => {
+        const id = tonum(pid); if (!id) throw lerr('PromptGamePassPurchase needs a game pass ID');
+        const rq = ++W.dsSeq; W.passWait.set(rq, (ok) => { if (ok) W.ownedPasses.add(id); market.signal('PromptGamePassPurchaseFinished').fire(plr, id, !!ok); });
+        W.bridge.post({ type: 'nemzz:buypass', passId: id, requestId: rq });
+      }, GetProductInfo: () => new LT() });
     const startergui = this.S.StarterGui;
     startergui.__setCore = true;
     const chat = svcObj('TextChatService', {}); const teams = svcObj('Teams', { GetTeams: () => new LT() });
@@ -9959,7 +10168,19 @@ function retargetAnim(raw, toRig) {
   const keys = (raw.keys || []).map((k) => { const poses = {}; for (const [n, v] of Object.entries((k && k.poses) || {})) { const a = abs[n]; const to = a && ABS_MAP[toRig][a]; if (to) poses[to] = v; } return Object.assign({}, k, { poses }); });
   return Object.assign({}, raw, { keys, rig: toRig });
 }
+// Published animations (nemzz://anim/123): fetched once through the Nemzz page, then cached.
+const NET_ANIMS = new Map(); // id -> raw data, 'loading' or false
+const netAnimId = (s) => { const m = /^(?:nemzz:\/\/anim\/|nemzz:\/\/asset\/|rbxassetid:\/\/)?(\d{1,12})$/.exec(String(s || '').trim()); return m ? m[1] : null; };
+function fetchNetAnim(id) {
+  if (NET_ANIMS.has(id)) return; NET_ANIMS.set(id, 'loading');
+  const w = typeof WORLD !== 'undefined' ? WORLD : null;
+  if (!w || !w.requestAnim) { NET_ANIMS.set(id, false); return; }
+  w.requestAnim(id).then((d) => { NET_ANIMS.set(id, d && Array.isArray(d.keys) ? d : false); if (!d && w.out) w.out('warn', `Animation ${id} could not be loaded. Check the ID (publish it from the Animation Editor).`); }).catch(() => NET_ANIMS.set(id, false));
+}
+function netAnimData(id, rigType) { const raw = NET_ANIMS.get(id); if (!raw || raw === 'loading') return null; return compileAnim(retargetAnim(raw, rigType === 'R6' ? 'R6' : 'R15')); }
 function animDataOf(animInst, rigType) {
+  const nid = netAnimId(animInst.p.AnimationId);
+  if (nid && !animInst.p.AnimationData) { if (!NET_ANIMS.has(nid)) fetchNetAnim(nid); return netAnimData(nid, rigType); }
   const src = animInst.p.AnimationData + animInst.p.AnimationId + '|' + rigType;
   if (animInst._compiled !== undefined && animInst._compiledSrc === src) return animInst._compiled;
   let d = null;
@@ -9999,6 +10220,7 @@ function poseCharacter(world, ctl, dt) {
   for (const tr of tracks) {
     tr.w += (tr.target * tr.weight - tr.w) * Math.min(1, dt / tr.fade);
     if (!tr.playing && tr.w < 0.01) { A.tracks.splice(A.tracks.indexOf(tr), 1); continue; }
+    if (tr.waitId) { const d = netAnimData(tr.waitId, J.type); if (d) { tr.data = d; tr.priority = d.priority; tr.looped = d.loop; tr.waitId = null; tr.t = 0; } else if (NET_ANIMS.get(tr.waitId) === false) tr.waitId = null; }
     if (tr.playing) {
       const before = tr.t; tr.t += dt * tr.speed;
       for (let i = 0; i < tr.data.keys.length; i++) { const k = tr.data.keys[i]; if (k.name && k.t > before && k.t <= tr.t) tr.signal('KeyframeReached').fire(k.name); }
@@ -10046,10 +10268,14 @@ function rigPreview(model) {
   const snap = partsIn(model).map((p) => [p, p.p.Position, p.p.Orientation]);
   const put = (p, cf) => { p.p.Position = cf.p; const o = M3.toOrientation(cf.m); p.p.Orientation = o; p._m = cf.m; p._mo = o; p._dirty = true; };
   return {
-    type: J.type, names: J.joints.map((j) => j.name),
+    type: J.type, names: J.joints.map((j) => j.name), frames: {},
+    // where a joint bends, and its X/Y/Z directions (for the red/green/blue rotation rings)
+    jointFrame(name) { const f = this.frames[name]; if (!f) return null; return { p: f.p, x: M3.apply(f.m, new V3(1, 0, 0)), y: M3.apply(f.m, new V3(0, 1, 0)), z: M3.apply(f.m, new V3(0, 0, 1)), m: f.m }; },
+    partOf(name) { const j = J.joints.find((x) => x.name === name); return j ? j.part : null; },
     pose(pose) {
       const cfs = new Map([[J.root, partCF(J.root)]]);
-      for (const j of J.joints) { const pc = cfs.get(j.parent); if (!pc) continue; const v = pose && pose[j.name]; const cf = pc.mulCF(j.C0).mulCF(v ? poseCF(v) : new CF()).mulCF(j.C1inv); cfs.set(j.part, cf); put(j.part, cf); }
+      this.frames = {};
+      for (const j of J.joints) { const pc = cfs.get(j.parent); if (!pc) continue; const v = pose && pose[j.name]; const pv = pc.mulCF(j.C0); this.frames[j.name] = pv; const cf = pv.mulCF(v ? poseCF(v) : new CF()).mulCF(j.C1inv); cfs.set(j.part, cf); put(j.part, cf); }
     },
     sample(raw, t) { const d = compileAnim(raw); return d && d.keys.length ? sampleAnim(d, Math.min(t, d.length)) : {}; },
     restore() { for (const [p, pos, o] of snap) { p.p.Position = pos; p.p.Orientation = o; p._m = null; p._mo = null; p._dirty = true; } },
@@ -10139,9 +10365,13 @@ Object.assign(World.prototype, {
     if (!(anim instanceof Inst) || anim.ClassName !== 'Animation') throw lerr('LoadAnimation requires an Animation object');
     const ctl = this.ctlForHumanoid(hum); if (!ctl) throw lerr('LoadAnimation: this Humanoid is not in a character model');
     if (!ctl.joints || ctl.jointsFor !== ctl.char) { ctl.joints = rigJoints(ctl.char); ctl.jointsFor = ctl.char; }
-    const d = animDataOf(anim, ctl.joints ? ctl.joints.type : 'R15');
-    if (!d) throw lerr(`Animation "${anim.Name}" has no keyframes. Open it in the Animation Editor or set AnimationId.`);
-    const tr = new Track(anim, d, anim.Name, animController(ctl)); tr.path = anim.fullName();
+    let d = animDataOf(anim, ctl.joints ? ctl.joints.type : 'R15'); let waitId = null;
+    if (!d) {
+      const nid = netAnimId(anim.p.AnimationId);
+      if (nid && NET_ANIMS.get(nid) !== false) { waitId = nid; d = compileAnim({ length: 1, loop: false, priority: 'Action', keys: [] }); } // still loading: plays as soon as it arrives
+      else throw lerr(`Animation "${anim.Name}" has no keyframes. In the Animation Editor click Publish, then paste the ID into AnimationId (like nemzz://anim/123).`);
+    }
+    const tr = new Track(anim, d, anim.Name, animController(ctl)); tr.path = anim.fullName(); tr.waitId = waitId;
     if (ctl.local) tr.signal('Stopped').native(() => {});
     return tr;
   },
@@ -11272,10 +11502,14 @@ function bootPlay(data, cfg = {}) {
     else if (m.type === 'nemzz:message') world.netReceive(m);
     else if (m.type === 'nemzz:dsr') world.dsPending.set(m.requestId, { ok: !!m.ok, value: m.value, error: m.error });
     else if (m.type === 'nemzz:imgr') { const p = imgWait.get(m.requestId); if (p) { imgWait.delete(m.requestId); if (typeof m.dataUrl === 'string' && /^data:image\/(png|jpeg|webp|gif);base64,/.test(m.dataUrl)) { const im = new Image(); im.onload = () => p.res(im); im.onerror = () => p.rej(new Error('bad image')); im.src = m.dataUrl; } else p.rej(new Error('image unavailable')); } }
+    else if (m.type === 'nemzz:passr') { const f = world.passWait.get(m.requestId); if (f) { world.passWait.delete(m.requestId); f(!!m.purchased); } }
+    else if (m.type === 'nemzz:animr') { const f = animWait.get(m.requestId); if (f) { animWait.delete(m.requestId); f(m.data && typeof m.data === 'object' ? m.data : null); } }
     else if (m.type === 'nemzz:connection' && !m.connected) toast('Connection lost. Reconnecting…');
   });
   // clothing images are fetched by the Nemzz page (this frame has no network access) and passed in as data URLs
   const imgWait = new Map(); const imgCache = new Map(); let imgSeq = 0;
+  const animWait = new Map();
+  world.requestAnim = (id) => new Promise((res) => { const rq = ++imgSeq; animWait.set(rq, res); post({ type: 'nemzz:anim', id: String(id), requestId: rq }); setTimeout(() => { if (animWait.has(rq)) { animWait.delete(rq); res(null); } }, 15000); });
   world.loadImage = (url) => {
     if (imgCache.has(url)) return imgCache.get(url);
     const pr = url.startsWith('data:image/') ? new Promise((res, rej) => { const im = new Image(); im.onload = () => res(im); im.onerror = rej; im.src = url; })
@@ -11287,6 +11521,8 @@ function bootPlay(data, cfg = {}) {
     if (started) return; started = true;
     if (init && init.user) { world.user = { id: init.user.id, username: init.user.username, displayName: init.user.displayName || init.user.username }; const lp = world.localPlayer; lp.Name = init.user.username; lp.p.UserId = init.user.id; lp.p.DisplayName = world.user.displayName; lp._look = sanitizeLook(init.user.look); }
     world.syncRoom(init && init.room || null);
+    if (init && Array.isArray(init.passes)) for (const p of init.passes) world.ownedPasses.add(Number(p));
+    for (const a of world.game.descendants()) if (a.ClassName === 'Animation' && !a.p.AnimationData) { const nid = netAnimId(a.p.AnimationId); if (nid) fetchNetAnim(nid); } // load published animations early
     // start the camera behind the spawn
     world.start();
     if (world.localCtl) cam.yaw = world.localCtl.yaw;
@@ -11415,6 +11651,7 @@ function createEditor(host, data, cb = {}) {
   const ui = document.createElement('div'); ui.className = 'nze-ui'; wrap.appendChild(ui);
   host.appendChild(wrap);
   const renderer = createRenderer(canvas);
+  // screen position of a world point (CSS pixels in the viewport)
   if (!renderer) { wrap.innerHTML = '<div style="padding:30px;color:#fff;background:#111;height:100%">WebGL 2 is not available in this browser, so the 3D viewport can’t start.</div>'; return null; }
   const ed = {
     world: null, sel: new Set(), tool: 'select', moveStep: 1, rotStep: 15, showGui: true, showGrid: false,
@@ -11432,6 +11669,7 @@ function createEditor(host, data, cb = {}) {
   load(data);
   const snapshot = () => JSON.stringify(serializeDataModel(ed.world.S));
   ed.snapshot = snapshot;
+  ed.project = (v) => renderer.project(v);
   ed.serialize = () => serializeDataModel(ed.world.S);
   ed.checkpoint = () => { ed.undo.push(snapshot()); if (ed.undo.length > 80) ed.undo.shift(); ed.redo = []; ed.dirty = true; if (cb.onDirty) cb.onDirty(); };
   const pathOf = (i) => i.fullName();
@@ -11545,6 +11783,7 @@ function createEditor(host, data, cb = {}) {
     if (e.button === 2) { rDrag = true; canvas.setPointerCapture(e.pointerId); return; }
     if (e.button === 1) { mDrag = true; canvas.setPointerCapture(e.pointerId); e.preventDefault(); return; }
     if (e.button !== 0) return;
+    if (ed.pointerHook) { const cbk = ed.pointerHook(x, y, e); if (cbk) { canvas.setPointerCapture(e.pointerId); drag = { kind: 'hook', cb: cbk }; return; } }
     if (ed.partHook) { const ph = pickPart(x, y); const cbk = ph && ed.partHook(ph.part, e); if (cbk) { canvas.setPointerCapture(e.pointerId); drag = { kind: 'hook', cb: cbk }; return; } }
     const r = rayTo(x, y); const gz = gizmo();
     const h = gz && r && pickHandle(r, gz);
@@ -11710,6 +11949,7 @@ function createEditor(host, data, cb = {}) {
       overlay(api) {
         for (const i of ed.sel) { for (const p of partsIn(i)) api.box(p, [0.2, 0.62, 1, 1]); }
         if (hovered && !ed.sel.has(hovered) && !drag) api.box(hovered, [0.55, 0.8, 1, 0.8]);
+        if (ed.animOverlay) { try { ed.animOverlay(api); } catch (_) { /* ignore */ } }
         if (ed.showGrid) api.grid(new V3(Math.round(ed.cam.focus.x / 4) * 4, 0.02, Math.round(ed.cam.focus.z / 4) * 4), 64, 4, [1, 1, 1, 0.18]);
         if (!gz) return;
         for (const h of gz.handles) {
@@ -12114,6 +12354,9 @@ function sentence(def, args) { return def.text.replace(/\{(\w+)\}/g, (_, k) => {
 // NEMZZ 2D — runtime: scenes, instances, behaviors, events
 // =====================================================================
 CONDS.Hazard = { g: 'Collision', label: 'Touches spikes or lava', text: '{obj} touches spikes, lava or a hazard tile', p: [['obj', 'obj', '']], pick: true };
+CONDS.OwnsPass = { g: 'Game passes', label: 'Owns game pass', text: 'Player owns game pass {id}', p: [['id', 'num', 0]] };
+CONDS.PassBought = { g: 'Game passes', label: 'Just bought a game pass', text: 'Player just bought game pass {id}', p: [['id', 'num', 0]] };
+ACTS.BuyPass = { g: 'Game passes', label: 'Ask to buy a game pass', text: 'Ask the player to buy game pass {id}', p: [['id', 'num', 0]] };
 CONDS.InWater = { g: 'Collision', label: 'Is in water', text: '{obj} is in water', p: [['obj', 'obj', '']], pick: true };
 
 const KEYMAP = { ArrowLeft: 'Left', ArrowRight: 'Right', ArrowUp: 'Up', ArrowDown: 'Down', ' ': 'Space', Enter: 'Enter', Escape: 'Escape', Shift: 'Shift' };
@@ -12136,7 +12379,7 @@ class Game {
     this.touch = { left: false, right: false, up: false, down: false, jump: false, jumpPressed: false };
     this.inst = []; this.particles = []; this.tweens = []; this.frame = 0; this.time = 0;
     this.cst = new WeakMap(); this.msgs = new Map(); this.msgsNow = new Map(); this.ghosts = new Map(); this.peers = new Map();
-    this.room = null; this.user = opts.user || { id: 0, username: 'Player', displayName: 'Player' };
+    this.ownedPasses = new Set(); this.justBought = new Set(); this.room = null; this.user = opts.user || { id: 0, username: 'Player', displayName: 'Player' };
     this.warned = new Set();
   }
   log(kind, text) { if (this.opts.log) this.opts.log(kind, String(text)); }
@@ -12502,6 +12745,8 @@ class Game {
       case 'IsMine': return this.pick(ctx, a.obj, (i) => !!i.mine, not);
       case 'Message': { const has = this.msgsNow.has(String(a.name)); if (has) this.lastMsg = this.msgsNow.get(String(a.name)); return plain(has); }
       case 'InRoom': return plain(!!this.room);
+      case 'OwnsPass': return plain(this.ownedPasses.has(num(a.id)));
+      case 'PassBought': return plain(this.justBoughtNow && this.justBoughtNow.has(num(a.id)));
     }
     this.warn(`Unknown condition "${c.id}".`); return false;
   }
@@ -12568,6 +12813,7 @@ class Game {
       case 'Save': if (this.opts.ds) this.opts.ds('set', String(a.key), val(a.value)); return;
       case 'Load': { const name = String(a.name); if (this.opts.ds) this.opts.ds('get', String(a.key)).then((v) => { if (v !== null && v !== undefined) this.vars[name] = v; }).catch(() => {}); return; }
       case 'Log': this.log('info', val(a.text)); return;
+      case 'BuyPass': { const id = num(a.id); if (!id) return this.warn('Ask to buy a game pass: put the pass ID from your game page.'); if (this.ownedPasses.has(id)) { this.justBought.add(id); return; } if (this.opts.buyPass) this.opts.buyPass(id).then((ok) => { if (ok) { this.ownedPasses.add(id); this.justBought.add(id); } }); return; }
     }
     this.warn(`Unknown action "${x.id}".`);
   }
@@ -12604,7 +12850,7 @@ class Game {
   step(dt) {
     if (!this.sc) return;
     this.dt = dt = Math.min(dt, 1 / 20);
-    this.msgsNow = this.msgs; this.msgs = new Map();
+    this.msgsNow = this.msgs; this.msgs = new Map(); this.justBoughtNow = this.justBought; this.justBought = new Set();
     // events
     const ctx = { p: new Map(), cur: null };
     this.runEvents(this.sc.events, ctx);
@@ -12873,7 +13119,9 @@ function bootPlay(data, cfg = {}) {
   const loadImage = (url) => new Promise((res, rej) => { const id = ++imgSeq; imgWait.set(id, { res, rej }); post({ type: 'nemzz:img', requestId: id, url }); setTimeout(() => { if (imgWait.has(id)) { imgWait.delete(id); rej(new Error('timeout')); } }, 15000); });
   const dsWait = new Map(); let dsSeq = 0;
   const ds = (op, key, value) => new Promise((res, rej) => { const id = ++dsSeq; dsWait.set(id, { res, rej }); post({ type: 'nemzz:ds', op, store: 'save2d', key: String(key).slice(0, 50), value: value === undefined ? null : value, requestId: id }); setTimeout(() => { if (dsWait.has(id)) { dsWait.delete(id); rej(new Error('timeout')); } }, 15000); });
-  const game = new Game(data, { log, loadImage, ds, send: (event, d) => { if (game.room) post({ type: 'nemzz:send', event, data: d }); } });
+  const passWait = new Map(); let passSeq = 0;
+  const buyPass = (id) => new Promise((res) => { const rq = ++passSeq; passWait.set(rq, res); post({ type: 'nemzz:buypass', passId: id, requestId: rq }); });
+  const game = new Game(data, { log, loadImage, ds, buyPass, send: (event, d) => { if (game.room) post({ type: 'nemzz:send', event, data: d }); } });
   window.addEventListener('error', (e) => log('error', e.message));
   // ---- screen fit ----
   let fit = { scale: 1, offX: 0, offY: 0 };
@@ -12959,12 +13207,14 @@ function bootPlay(data, cfg = {}) {
     else if (m.type === 'nemzz:message') game.netReceive(m.from, m.event, m.data);
     else if (m.type === 'nemzz:dsr') { const w = dsWait.get(m.requestId); if (w) { dsWait.delete(m.requestId); if (m.ok) w.res(m.value); else w.rej(new Error(m.error || 'failed')); } }
     else if (m.type === 'nemzz:imgr') { const w = imgWait.get(m.requestId); if (w) { imgWait.delete(m.requestId); if (typeof m.dataUrl === 'string' && /^data:image\/(png|jpeg|webp|gif);base64,/.test(m.dataUrl)) { const im = new Image(); im.onload = () => w.res(im); im.onerror = w.rej; im.src = m.dataUrl; } else w.rej(new Error('bad image')); } }
+    else if (m.type === 'nemzz:passr') { const f = passWait.get(m.requestId); if (f) { passWait.delete(m.requestId); f(!!m.purchased); } }
     else if (m.type === 'nemzz:connection' && !m.connected) toast('Connection lost. Reconnecting…');
   });
   async function start(init) {
     if (started) return; started = true;
     if (init && init.user) game.user = { id: init.user.id, username: init.user.username, displayName: init.user.displayName || init.user.username };
     game.syncRoom(init && init.room || null);
+    if (init && Array.isArray(init.passes)) for (const p of init.passes) game.ownedPasses.add(Number(p));
     resize(); setupTouch();
     await game.preload();
     $('load').style.display = 'none';
