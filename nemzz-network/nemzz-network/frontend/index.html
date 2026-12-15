@@ -2380,7 +2380,7 @@ async function mountCommunityChat(container, slug, tok, { compact = false } = {}
 // =====================================================================
 // PAGES — notifications
 // =====================================================================
-const NOTIF_ICON = { friend_request: 'user-plus', friend_accepted: 'user-check', message: 'message-circle', friend_online: 'circle-dot', game_invite: 'gamepad-2', room_invite: 'door-open', announcement: 'megaphone', moderation: 'shield-alert' };
+const NOTIF_ICON = { friend_request: 'user-plus', friend_accepted: 'user-check', message: 'message-circle', friend_online: 'circle-dot', game_invite: 'gamepad-2', room_invite: 'door-open', announcement: 'megaphone', moderation: 'shield-alert', neblock: 'gem' };
 async function pageNotifications(_m, q, tok) {
   const unreadOnly = q.get('filter') === 'unread';
   view(`<div class="page-head"><div><h1>Notifications</h1><p>Friend requests, messages, invitations and announcements.</p></div>
@@ -2850,19 +2850,61 @@ async function adminCategories(body, tok) {
   });
 }
 
+function giveNeblockTo(id, username, done) {
+  openModal({ title: `Give NEBLOCK to @${username}`,
+    body: `<div class="stack" style="gap:12px">
+      <label class="field">Amount<input class="input" id="ngAmt" type="number" min="1" max="1000000" value="100"></label>
+      <label class="row" style="gap:8px"><input type="checkbox" id="ngTake"> Take NEBLOCK away instead</label>
+      <label class="field">Message (they see it in Notifications)<input class="input" id="ngNote" maxlength="200" value="Gift from the Nemzz team"></label></div>`,
+    foot: `<button class="btn ghost" data-close>Cancel</button><button class="btn primary" id="ngGo">${NB_SVG}Give</button>`,
+    onMount(mo, close) {
+      $('#ngTake', mo).onchange = (e) => { $('#ngGo', mo).lastChild.textContent = e.target.checked ? 'Take away' : 'Give'; };
+      $('#ngGo', mo).onclick = async (e) => {
+        const n = Math.round(+$('#ngAmt', mo).value) || 0; if (n < 1) return toast('Enter an amount of 1 or more.', 'err');
+        const take = $('#ngTake', mo).checked; e.target.disabled = true;
+        try {
+          const r = await api(`/api/admin/users/${id}/neblock`, { method: 'POST', body: { amount: take ? -n : n, note: take ? '' : $('#ngNote', mo).value } });
+          if (id === state.me.id) setBalance(r.balance);
+          toast(`${take ? 'Took' : 'Gave'} ${nbFmt(n)} NEBLOCK. @${username} now has ${nbFmt(r.balance)}.`, 'ok'); close(); if (done) done();
+        } catch (err) { e.target.disabled = false; toastErr(err); }
+      };
+    } });
+}
+function neblockGiveaway(done) {
+  openModal({ title: 'NEBLOCK giveaway',
+    body: `<div class="stack" style="gap:12px"><p class="muted small">Every player you choose gets NEBLOCK right away and a notification with your message.</p>
+      <label class="field">NEBLOCK for each player<input class="input" id="gaAmt" type="number" min="1" max="100000" value="50"></label>
+      <label class="field">Who gets it<select class="input" id="gaWho"><option value="all">Every player</option><option value="online">Only players online right now</option></select></label>
+      <label class="field">Message<input class="input" id="gaNote" maxlength="200" value="Giveaway from the Nemzz team! 🎉"></label></div>`,
+    foot: `<button class="btn ghost" data-close>Cancel</button><button class="btn primary" id="gaGo">${NB_SVG}Start giveaway</button>`,
+    onMount(mo, close) {
+      $('#gaGo', mo).onclick = async (e) => {
+        const n = Math.round(+$('#gaAmt', mo).value) || 0; if (n < 1) return toast('Enter an amount of 1 or more.', 'err');
+        const who = $('#gaWho', mo).value;
+        if (!await confirmDialog(`Give ${nbFmt(n)} NEBLOCK to ${who === 'online' ? 'everyone online now' : 'every player'}?`, { confirmLabel: 'Start giveaway' })) return;
+        e.target.disabled = true;
+        try {
+          const r = await api('/api/admin/neblock/giveaway', { method: 'POST', body: { amount: n, who, note: $('#gaNote', mo).value } });
+          toast(`Giveaway done: ${r.players} player${r.players === 1 ? '' : 's'} got ${nbFmt(n)} NEBLOCK.`, 'ok'); close(); refreshBalance(); if (done) done();
+        } catch (err) { e.target.disabled = false; toastErr(err); }
+      };
+    } });
+}
 async function adminUsers(body, tok) {
   body.innerHTML = `<div class="row wrap" style="margin-bottom:14px"><input class="input" id="auQ" placeholder="Search username, email or name" style="max-width:340px">
     <select class="input" id="auStatus" style="width:auto"><option value="">Any status</option><option value="active">Active</option><option value="suspended">Suspended</option></select>
-    <select class="input" id="auRole" style="width:auto"><option value="">Any role</option><option value="user">Players</option><option value="moderator">Moderators</option><option value="admin">Admins</option></select></div>
+    <select class="input" id="auRole" style="width:auto"><option value="">Any role</option><option value="user">Players</option><option value="moderator">Moderators</option><option value="admin">Admins</option></select>${isAdmin() ? `<button class="btn primary" id="auGive" style="margin-left:auto">${NB_SVG}NEBLOCK giveaway</button>` : ''}</div>
     <div class="panel tight"><div class="tbl-wrap" id="auList"></div></div>`;
+  if ($('#auGive')) $('#auGive').onclick = () => neblockGiveaway(() => load());
   const load = async () => {
     const qs = new URLSearchParams({ q: $('#auQ').value.trim(), status: $('#auStatus').value, role: $('#auRole').value });
     const { users } = await api('/api/admin/users?' + qs);
     if (!alive(tok)) return;
-    $('#auList').innerHTML = users.length ? `<table class="tbl"><thead><tr><th>Player</th><th>Email</th><th>Joined</th><th>Last active</th><th>Reports</th><th>Status</th><th></th></tr></thead><tbody>
+    $('#auList').innerHTML = users.length ? `<table class="tbl"><thead><tr><th>Player</th><th>Email</th><th>Joined</th><th>Last active</th><th>Reports</th><th>NEBLOCK</th><th>Status</th><th></th></tr></thead><tbody>
       ${users.map((u) => `<tr><td><a class="row" href="#/profile/${esc(u.username)}">${avatar(u, 32, u.online)}<div><b>${userName(u)}</b><div class="tiny muted">@${esc(u.username)}</div></div></a></td>
         <td class="small">${esc(u.email)} ${u.emailVerified ? ic('badge-check', 'style="width:14px;height:14px;color:var(--ok)"') : ''}</td><td class="small">${fmtDate(u.createdAt)}</td><td class="small">${u.lastActive ? timeAgo(u.lastActive) : '–'}</td>
         <td>${u.reportCount ? `<span class="tag bad">${u.reportCount}</span>` : '0'}</td>
+        <td><div class="row" style="gap:6px;flex-wrap:nowrap">${nbTag(u.neblock || 0)}${isAdmin() ? `<button class="btn sm" data-nbgive="${u.id}" data-nbname="${esc(u.username)}" title="Give or take NEBLOCK">Give</button>` : ''}</div></td>
         <td>${u.status === 'suspended' ? `<span class="tag bad" title="${esc(u.suspendedReason || '')}">Suspended</span>` : u.chatMutedUntil && new Date(u.chatMutedUntil) > new Date() ? '<span class="tag warn">Muted</span>' : '<span class="tag ok">Active</span>'}</td>
         <td><div class="row" style="justify-content:flex-end;gap:4px">${u.id === state.me.id ? '<span class="tiny muted">You</span>' : `
           ${u.status === 'suspended' ? `<button class="btn sm" data-restore="${u.id}">Restore</button>` : `<button class="btn sm danger" data-suspend="${u.id}">Suspend</button>`}
@@ -2872,6 +2914,7 @@ async function adminUsers(body, tok) {
     icons();
     $$('[data-suspend]').forEach((b) => { b.onclick = async () => { const reason = await promptDialog({ title: 'Suspend account', label: 'Reason (shown to the player)', type: 'textarea', value: 'Violation of community rules', confirmLabel: 'Suspend' }); if (reason !== null) { try { await api(`/api/admin/users/${b.dataset.suspend}/suspend`, { method: 'POST', body: { reason } }); toast('Account suspended.', 'ok'); load(); } catch (e) { toastErr(e); } } }; });
     $$('[data-restore]').forEach((b) => { b.onclick = async () => { try { await api(`/api/admin/users/${b.dataset.restore}/restore`, { method: 'POST', body: {} }); toast('Account restored.', 'ok'); load(); } catch (e) { toastErr(e); } }; });
+    $$('[data-nbgive]').forEach((b) => { b.onclick = () => giveNeblockTo(+b.dataset.nbgive, b.dataset.nbname, load); });
     $$('[data-umute]').forEach((b) => { b.onclick = async () => { const mins = await promptDialog({ title: 'Mute in community chat', label: 'Duration', value: '60', options: [{ value: '0', label: 'Remove mute' }, { value: '10', label: '10 minutes' }, { value: '60', label: '1 hour' }, { value: '1440', label: '24 hours' }, { value: '10080', label: '7 days' }, { value: '43200', label: '30 days' }], confirmLabel: 'Apply' }); if (mins !== null) { try { await api(`/api/admin/users/${b.dataset.umute}/mute`, { method: 'POST', body: { minutes: +mins } }); toast(+mins ? 'Player muted.' : 'Mute removed.', 'ok'); load(); } catch (e) { toastErr(e); } } }; });
     $$('[data-role]').forEach((s) => { s.onchange = async () => { if (await confirmDialog(`Change this account’s role to ${s.value}?`, { confirmLabel: 'Change role' })) { try { await api(`/api/admin/users/${s.dataset.role}/role`, { method: 'POST', body: { role: s.value } }); toast('Role updated.', 'ok'); } catch (e) { toastErr(e); } } load(); }; });
   };

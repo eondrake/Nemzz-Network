@@ -182,7 +182,7 @@ router.get('/users', ah(async (req, res) => {
   const status = oneOf(req.query.status || null, ['active', 'suspended'], 'Status');
   const role = oneOf(req.query.role || null, ['user', 'moderator', 'admin'], 'Role');
   const rows = await db.many(`
-    SELECT ${USER_COLS()}, u.email, u.status, u.suspended_reason, u.email_verified, u.created_at, u.chat_muted_until,
+    SELECT ${USER_COLS()}, u.email, u.neblock, u.status, u.suspended_reason, u.email_verified, u.created_at, u.chat_muted_until,
            (SELECT MAX(last_used_at) FROM sessions s WHERE s.user_id = u.id) AS last_active,
            (SELECT COUNT(*) FROM reports r WHERE r.target_user_id = u.id) AS report_count
       FROM users u JOIN profiles p ON p.user_id = u.id
@@ -194,7 +194,7 @@ router.get('/users', ah(async (req, res) => {
     users: rows.map((r) => ({
       ...publicUser(r), email: r.email, status: r.status, suspendedReason: r.suspended_reason, emailVerified: r.email_verified,
       createdAt: r.created_at, lastActive: r.last_active, reportCount: r.report_count, chatMutedUntil: r.chat_muted_until,
-      online: presence.isOnline(r.id),
+      online: presence.isOnline(r.id), neblock: Number(r.neblock || 0),
     })),
   });
 }));

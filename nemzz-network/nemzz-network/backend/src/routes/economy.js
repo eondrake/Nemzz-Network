@@ -15,6 +15,10 @@ const { requireAuth, isStaff } = require('../auth');
 const isAdmin = (u) => !!u && u.role === 'admin';
 const { ah, bad, notFound, forbidden, int, str, rateLimit } = require('../util');
 const economy = require('../economy');
+const presence = require('../presence');
+const { notify } = require('../notify');
+const logAdmin = (modId, targetId, action, reason, data) => db.query('INSERT INTO moderation_actions (moderator_id, target_user_id, action, reason, data) VALUES ($1, $2, $3, $4, $5)', [modId, targetId, action, reason || '', data || {}]).catch(() => {});
+const tellGift = (userId, amount, note) => notify(userId, { type: 'neblock', title: `You got ${amount.toLocaleString('en-US')} NEBLOCK!`, body: note, link: '/neblock' }).catch(() => {});
 
 const router = express.Router();
 const MEDIA = /^\/api\/media\/\d+$/;
@@ -131,7 +135,29 @@ router.post('/admin/users/:id/neblock', requireAuth, ah(async (req, res) => {
     return next;
   });
   economy.pushBalance(id);
+  if (amount > 0) tellGift(id, amount, note);
+  logAdmin(req.user.id, id, 'neblock_give', note, { amount });
   res.json({ balance: bal });
+}));
+
+// Giveaway: give the same amount to every active player, or only to players online right now.
+router.post('/admin/neblock/giveaway', requireAuth, rateLimit({ name: 'giveaway', max: 5, windowMs: 60_000 }), ah(async (req, res) => {
+  if (!isAdmin(req.user)) throw forbidden('Admins only.');
+  const amount = int(req.body.amount, { required: true, min: 1, max: 100000 });
+  const who = req.body.who === 'online' ? 'online' : 'all';
+  const note = str(req.body.note || 'Giveaway from the Nemzz team', { max: 200 });
+  const online = presence.onlineIds();
+  if (who === 'online' && !online.length) throw bad('Nobody is online right now.');
+  const ids = await db.tx(async (c) => {
+    const r = await c.query(`UPDATE users SET neblock = neblock + $1 WHERE status = 'active' AND ($2::int[] IS NULL OR id = ANY($2::int[])) RETURNING id`, [amount, who === 'online' ? online : null]);
+    const list = r.rows.map((x) => x.id);
+    if (list.length) await c.query(`INSERT INTO nb_transactions (user_id, amount, kind, note) SELECT x, $2, 'admin', $3 FROM UNNEST($1::int[]) AS x`, [list, amount, note]);
+    return list;
+  });
+  logAdmin(req.user.id, null, 'neblock_giveaway', note, { amount, who, players: ids.length });
+  res.json({ players: ids.length, amount });
+  // Tell everyone after answering (can be many players).
+  (async () => { for (const id of ids) { await tellGift(id, amount, note); if (online.includes(id)) economy.pushBalance(id); } })();
 }));
 
 module.exports = { router, ownedPasses };
