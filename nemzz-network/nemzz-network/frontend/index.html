@@ -3890,7 +3890,7 @@ function studioDoc(data, cfg) {
 }
 
 const STUDIO_CSS = `
-.sx{position:fixed;inset:0;z-index:100;display:flex;flex-direction:column;background:#1b1c22;color:#e3e4ea;font:13px/1.35 var(--font);--sx-p:#24252d;--sx-h:#2c2d36;--sx-b:#363744;--sx-m:#9a9cb0;--sx-a:#3aa0ff;--sx-sel:rgba(58,160,255,.22)}
+.sx{position:fixed;inset:0;z-index:100;display:flex;flex-direction:column;background:#1b1c22;color:#e3e4ea;font:13px/1.35 var(--font);--sx-p:#24252d;--sx-h:#2c2d36;--sx-b:#363744;--sx-m:#9a9cb0;--sx-a:#a87bff;--sx-sel:rgba(168,123,255,.22)}
 .sx button{font:inherit;color:inherit}
 .sx-top{height:46px;display:flex;align-items:center;gap:10px;padding:0 10px;background:#15161b;border-bottom:1px solid var(--sx-b);flex:none}
 .sx-brand{display:flex;align-items:center;gap:8px;font:800 14px var(--display);letter-spacing:.02em;white-space:nowrap}
@@ -3923,7 +3923,35 @@ const STUDIO_CSS = `
 .sx-left{width:250px;flex:none;display:flex;flex-direction:column;border-right:1px solid var(--sx-b);background:var(--sx-p);min-height:0}
 .sx-right{width:310px;flex:none;display:flex;flex-direction:column;border-left:1px solid var(--sx-b);background:var(--sx-p);min-height:0}
 .sx-center{flex:1;display:flex;flex-direction:column;min-width:0;min-height:0}
-.sx.hide-left .sx-left,.sx.hide-right .sx-right,.sx.hide-out .sx-out{display:none}
+.sx-left,.sx-right{width:var(--w,280px)}
+.sx-dock{display:flex;flex-direction:column;min-height:0;min-width:0}
+.sx-dock:empty,.sx-dock.none{display:none!important}
+.sx-dock>.sx-pn{flex:1 1 0;display:flex;flex-direction:column;min-height:90px}
+.sx-dock>.sx-pn+.sx-pn{border-top:1px solid var(--sx-b)}
+.sx-pn[hidden]{display:none!important}
+.sx-bottom{height:var(--h,190px);flex:none;border-top:1px solid var(--sx-b);background:#17181d}
+.sx-bottom>.sx-pn{display:none}.sx-bottom>.sx-pn.cur{display:flex}
+.sx-btabs{display:flex;gap:1px;background:#15161b;flex:none;height:28px;border-bottom:1px solid var(--sx-b)}
+.sx-btabs button{border:0;background:transparent;color:var(--sx-m);padding:0 14px;font-size:12px;font-weight:700;cursor:pointer;display:flex;align-items:center;gap:6px}
+.sx-btabs button.on{color:#fff;background:#17181d;box-shadow:inset 0 2px 0 var(--sx-a)}.sx-btabs svg{width:14px;height:14px}
+.sx-bottom .sx-pn>.sx-ph{display:none}
+.sx-split{flex:none;background:var(--sx-b);position:relative;z-index:3}
+.sx-split.v{width:4px;cursor:col-resize}.sx-split.h{height:4px;cursor:row-resize}
+.sx-split:hover,.sx-split.drag{background:var(--sx-a)}
+.sx-split.none{display:none}
+.sx-ph .pnb{width:22px;height:22px;border:0;border-radius:5px;background:transparent;color:var(--sx-m);display:grid;place-items:center;cursor:pointer;padding:0;flex:none}
+.sx-ph .pnb:hover{background:#3a3b48;color:#fff}.sx-ph .pnb svg{width:14px;height:14px}
+.sx-menubar{display:flex;align-items:center;gap:2px;height:30px;padding:0 6px;background:#121318;border-bottom:1px solid #22232b;flex:none}
+.sx-menubar>button{border:0;background:transparent;color:#cfd0da;padding:4px 10px;border-radius:6px;font-size:12.5px;cursor:pointer}
+.sx-menubar>button:hover,.sx-menubar>button.on{background:#2c2d36;color:#fff}
+.sx-menu .kb{margin-left:auto;padding-left:18px;color:var(--sx-m);font-size:11px}
+.sx-menu button.chk::after{content:'✓';margin-left:auto;color:var(--sx-a);font-weight:800;padding-left:12px}
+.sx-menu button.chk .kb{margin-left:0}
+.sx-menu button:disabled{opacity:.45;cursor:default}
+.sx-stats{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px;padding:10px;overflow:auto}
+.sx-stats div{background:var(--sx-p);border:1px solid var(--sx-b);border-radius:8px;padding:8px 10px}.sx-stats b{display:block;font-size:18px;color:#fff}.sx-stats span{color:var(--sx-m);font-size:11.5px}
+.sx-stats .bad b{color:#ff8a8a}.sx-stats .ok b{color:#7fe0a0}
+.sx-testbar .sx-b{height:26px}
 .sx-ph{display:flex;align-items:center;gap:6px;height:30px;padding:0 10px;background:var(--sx-h);border-bottom:1px solid var(--sx-b);font-weight:700;font-size:12px;flex:none}
 .sx-ph .sp{flex:1}
 .sx-ph input{flex:1;min-width:0;background:#15161b;border:1px solid var(--sx-b);border-radius:6px;color:#fff;padding:2px 8px;font-size:12px}
@@ -3970,7 +3998,7 @@ const STUDIO_CSS = `
 .ae-key{position:absolute;top:6px;width:9px;height:9px;background:#ffd23f;transform:translateX(-50%) rotate(45deg);border-radius:2px}.ae-key.cur{background:#ff4d6d;box-shadow:0 0 0 2px #fff}
 .ae-side{width:250px;flex:none;border-left:1px solid var(--sx-b);padding:8px 10px;overflow:auto;display:flex;flex-direction:column;gap:4px}
 .ae-s{display:grid;grid-template-columns:52px 1fr 52px;gap:6px;align-items:center;font-size:12px;color:var(--sx-m)}
-.ae-mk{display:grid;grid-template-columns:1fr 1fr;gap:4px;margin:4px 0}.ae-mk .sx-b{justify-content:flex-start;height:26px;font-size:12px}.ae-mk .sx-b.on{background:var(--sx-acc,#3a7bd5);color:#fff}.ae-s em{font-style:normal;font-size:11px}
+.ae-mk{display:grid;grid-template-columns:1fr 1fr;gap:4px;margin:4px 0}.ae-mk .sx-b{justify-content:flex-start;height:26px;font-size:12px}.ae-mk .sx-b.on{background:var(--sx-acc,#8b5cf6);color:#fff}.ae-s em{font-style:normal;font-size:11px}
 .ae-s input[type=number],.ae-s select{background:#101116;border:1px solid var(--sx-b);color:#fff;border-radius:6px;padding:2px 4px;width:100%}.ae-s select{grid-column:2/4}
 @media (max-width:760px){.ae-side{width:170px}.ae-row>span,.ae-ruler{width:auto}.ae-row>span{width:90px}.ae-ruler{margin-left:90px}}
 .sx-pane{position:absolute;inset:0}
@@ -3996,21 +4024,21 @@ const STUDIO_CSS = `
 .sx-cw pre,.sx-cw textarea{position:absolute;inset:0;margin:0;padding:8px 12px;font:inherit;white-space:pre;tab-size:4;-moz-tab-size:4;overflow:auto;border:0;letter-spacing:0}
 .sx-cw pre{pointer-events:none;color:#d6d8e4;overflow:hidden}
 .sx-cw textarea{background:transparent;color:transparent;caret-color:#fff;resize:none;outline:none}
-.sx-cw textarea::selection{background:rgba(58,160,255,.35);color:transparent}
+.sx-cw textarea::selection{background:rgba(168,123,255,.35);color:transparent}
 .hl-k{color:#ff79c6;font-weight:600}.hl-s{color:#a5e075}.hl-c{color:#6c7086;font-style:italic}.hl-n{color:#ffb86c}.hl-b{color:#8be9fd}.hl-f{color:#ffd76b}.hl-m{color:#9ecbff}.hl-e{color:#c3a6ff}
 .sx-err{position:absolute;right:12px;bottom:10px;max-width:70%;background:#3a1d24;border:1px solid #7a2b3a;color:#ffb3bf;border-radius:8px;padding:6px 10px;font:12px var(--font);cursor:pointer;z-index:3}
 .sx-ac{position:absolute;z-index:5;background:#262731;border:1px solid #3b3c4a;border-radius:8px;box-shadow:0 12px 30px rgba(0,0,0,.5);min-width:220px;max-height:200px;overflow:auto;font:12px/1 ui-monospace,Consolas,monospace;padding:3px}
 .sx-ac div{padding:5px 8px;border-radius:5px;cursor:pointer;display:flex;justify-content:space-between;gap:12px}.sx-ac div.on{background:var(--sx-sel)}.sx-ac small{color:var(--sx-m)}
 .sx-play{position:absolute;inset:0;background:#000;z-index:4}
 .sx-play iframe{width:100%;height:100%;border:0;display:block}
-.sx-testbar{position:absolute;top:8px;left:50%;transform:translateX(-50%);z-index:6;display:flex;gap:6px;align-items:center;background:rgba(15,16,22,.85);padding:5px 6px 5px 12px;border-radius:999px;border:1px solid #3b3c4a;font-size:12px}
+.sx-testbar{position:absolute;bottom:10px;left:50%;transform:translateX(-50%);z-index:6;display:flex;gap:6px;align-items:center;background:rgba(15,16,22,.85);padding:5px 6px 5px 12px;border-radius:999px;border:1px solid #3b3c4a;font-size:12px}
 .sx-pop{position:fixed;z-index:130;background:#262731;border:1px solid #3b3c4a;border-radius:12px;padding:10px;box-shadow:0 18px 40px rgba(0,0,0,.5)}
 .sx-sw{display:grid;grid-template-columns:repeat(8,22px);gap:4px}.sx-sw button{width:22px;height:22px;border-radius:5px;border:1px solid rgba(255,255,255,.2);cursor:pointer}
 .sx-sw button:hover{transform:scale(1.15)}
 .sx-empty{padding:16px;color:var(--sx-m);font-size:12px;text-align:center}
 .sx-mobile{display:none}
-@media (max-width:900px){.sx-left{display:none}.sx-right{width:250px}.sx-mobile{display:block}}
-@media (max-width:640px){.sx-right{display:none}.sx.show-right .sx-right{display:flex;position:absolute;right:0;top:46px;bottom:0;z-index:20;width:85vw}}
+@media (max-width:900px){.sx-left,.sx-split[data-split=left]{display:none!important}.sx-right{width:250px}.sx-mobile{display:block}.sx-menubar{overflow-x:auto}}
+@media (max-width:640px){.sx-right,.sx-split[data-split=right]{display:none!important}.sx-bottom{height:150px}.sx.show-right .sx-right{display:flex!important;position:absolute;right:0;top:46px;bottom:0;z-index:20;width:85vw}}
 .st-hero{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:14px}
 .st-card{border:1px solid var(--line);background:var(--night-2);border-radius:18px;padding:16px;cursor:pointer;text-align:left;transition:border-color .15s,transform .15s;color:var(--text)}
 .st-card:hover{border-color:var(--accent);transform:translateY(-2px)}
@@ -4223,24 +4251,83 @@ async function pageStudio(m, _q, tok) {
       <button class="sx-b play" id="sxPlay" title="Play test (F5)">${ic('play')}Play</button>
       <button class="sx-b pri" id="sxPublish">${ic('upload-cloud')}${proj.gameId ? 'Update game' : 'Publish'}</button>
     </div>
+    <nav class="sx-menubar" id="sxMenubar" aria-label="Studio menu"></nav>
     <div class="sx-tabs" id="sxTabs" role="tablist"></div>
     <div class="sx-ribbon" id="sxRibbon"></div>
-    <div class="sx-main">
-      <div class="sx-left"><div class="sx-ph">${ic('package')}Toolbox<span class="sp"></span></div><div class="sx-box" id="sxToolbox"></div></div>
+    <div class="sx-main" id="sxMain">
+      <div class="sx-dock sx-left" data-dock="left"></div>
+      <div class="sx-split v" data-split="left" title="Drag to resize"></div>
       <div class="sx-center">
         <div class="sx-ctabs" id="sxCTabs"></div>
         <div class="sx-stage" id="sxStage"><div class="sx-pane" id="sxViewport"></div></div>
-        <div class="sx-out"><div class="sx-ph">${ic('terminal')}Output<span class="sp"></span><button class="sx-ib" id="sxClear" title="Clear output" aria-label="Clear output">${ic('trash-2')}</button></div><div class="sx-log" id="sxLog"></div></div>
+        <div class="sx-split h" data-split="bottom" title="Drag to resize"></div>
+        <div class="sx-dock sx-bottom" data-dock="bottom"></div>
       </div>
-      <div class="sx-right">
-        <div class="sx-ph">${ic('list-tree')}<span>Explorer</span><input id="sxFilter" placeholder="Filter" aria-label="Filter explorer"></div>
-        <div class="sx-explorer" id="sxExplorer" tabindex="0"></div>
-        <div class="sx-ph" id="sxPropHead">${ic('sliders-horizontal')}<span>Properties</span></div>
-        <div class="sx-props" id="sxProps"></div>
-      </div>
+      <div class="sx-split v" data-split="right" title="Drag to resize"></div>
+      <div class="sx-dock sx-right" data-dock="right"></div>
+    </div>
+    <div hidden id="sxStore">
+      <section class="sx-pn" data-pn="explorer"><div class="sx-ph">${ic('list-tree')}<span>Explorer</span><input id="sxFilter" placeholder="Filter" aria-label="Filter explorer"><button class="pnb" data-pnmenu="explorer" title="Move or close this panel" aria-label="Panel options">${ic('ellipsis')}</button></div><div class="sx-explorer" id="sxExplorer" tabindex="0"></div></section>
+      <section class="sx-pn" data-pn="props"><div class="sx-ph" id="sxPropHead">${ic('sliders-horizontal')}<span>Properties</span><i class="sp"></i><button class="pnb" data-pnmenu="props" title="Move or close this panel" aria-label="Panel options">${ic('ellipsis')}</button></div><div class="sx-props" id="sxProps"></div></section>
+      <section class="sx-pn" data-pn="assets"><div class="sx-ph">${ic('package')}Assets<span class="sp"></span><button class="pnb" data-pnmenu="assets" title="Move or close this panel" aria-label="Panel options">${ic('ellipsis')}</button></div><div class="sx-box" id="sxToolbox"></div></section>
+      <section class="sx-pn" data-pn="output"><div class="sx-ph">${ic('terminal')}Output<span class="sp"></span><button class="sx-ib" id="sxClear" title="Clear output" aria-label="Clear output">${ic('trash-2')}</button><button class="pnb" data-pnmenu="output" title="Move or close this panel" aria-label="Panel options">${ic('ellipsis')}</button></div><div class="sx-log" id="sxLog"></div></section>
+      <section class="sx-pn" data-pn="stats"><div class="sx-ph">${ic('gauge')}Performance<span class="sp"></span><button class="pnb" data-pnmenu="stats" title="Move or close this panel" aria-label="Panel options">${ic('ellipsis')}</button></div><div class="sx-stats" id="sxStats"></div></section>
     </div>`;
   const Q = (s) => root.querySelector(s);
   const T = NZE.types;
+
+  // ---------------- panels: dock, resize, close, restore (saved per browser) ----------------
+  const PANELS = { explorer: ['Explorer', 'list-tree'], props: ['Properties', 'sliders-horizontal'], assets: ['Assets', 'package'], output: ['Output', 'terminal'], stats: ['Performance', 'gauge'] };
+  const LAYOUTS = {
+    nemzz: { name: 'Nemzz (default)', left: ['explorer'], right: ['props'], bottom: ['assets', 'output', 'stats'], cur: 'output', closed: [], w: { left: 270, right: 320, bottom: 200 } },
+    classic: { name: 'Classic (Roblox style)', left: ['assets'], right: ['explorer', 'props'], bottom: ['output', 'stats'], cur: 'output', closed: [], w: { left: 250, right: 310, bottom: 170 } },
+    wide: { name: 'Big viewport', left: [], right: ['explorer', 'props'], bottom: ['output', 'assets', 'stats'], cur: 'output', closed: ['stats'], w: { left: 250, right: 290, bottom: 150 } },
+  };
+  const LKEY = 'nz-studio-layout-v1';
+  const copyLayout = (L) => JSON.parse(JSON.stringify(L));
+  let lay = (() => { try { const v = JSON.parse(localStorage.getItem(LKEY) || 'null'); if (v && v.left && v.right && v.bottom && v.w) { const all = [...v.left, ...v.right, ...v.bottom]; if (Object.keys(PANELS).every((k) => all.includes(k))) return v; } } catch (_) { /* ignore */ } return copyLayout(LAYOUTS.nemzz); })();
+  const saveLay = () => { try { localStorage.setItem(LKEY, JSON.stringify(lay)); } catch (_) { /* private mode */ } };
+  const pnEl = (k) => panelEls[k];
+  const dockOf = (k) => ['left', 'right', 'bottom'].find((d) => lay[d].includes(k));
+  const panelEls = {}; for (const k of Object.keys(PANELS)) panelEls[k] = root.querySelector(`[data-pn="${k}"]`);
+  function applyLayout() {
+    for (const k of Object.keys(PANELS)) Q('#sxStore').appendChild(panelEls[k]);
+    for (const d of ['left', 'right', 'bottom']) {
+      const dock = Q(`[data-dock="${d}"]`); dock.innerHTML = '';
+      const open = lay[d].filter((k) => !lay.closed.includes(k));
+      if (d === 'bottom') {
+        const tabs = document.createElement('div'); tabs.className = 'sx-btabs'; dock.appendChild(tabs);
+        if (open.length && !open.includes(lay.cur)) lay.cur = open[0];
+        tabs.innerHTML = open.map((k) => `<button data-btab="${k}" class="${k === lay.cur ? 'on' : ''}">${ic(PANELS[k][1])}${PANELS[k][0]}</button>`).join('') + '<span style="flex:1"></span>' + (open.length ? `<button data-pnmenu="${lay.cur}" title="Move or close this panel">${ic('ellipsis')}</button>` : '');
+      }
+      for (const k of open) { const el = pnEl(k); el.hidden = false; el.classList.toggle('cur', d === 'bottom' && k === lay.cur); dock.appendChild(el); }
+      for (const k of lay[d]) if (lay.closed.includes(k)) { const el = pnEl(k); el.hidden = true; Q('#sxStore').appendChild(el); }
+      dock.classList.toggle('none', !open.length);
+      dock.style.setProperty(d === 'bottom' ? '--h' : '--w', lay.w[d] + 'px');
+      const sp = Q(`[data-split="${d}"]`); if (sp) sp.classList.toggle('none', !open.length);
+    }
+    saveLay(); icons();
+  }
+  const togglePanel = (k, show) => { const isOpen = !lay.closed.includes(k); const want = show === undefined ? !isOpen : show; lay.closed = lay.closed.filter((x) => x !== k); if (!want) lay.closed.push(k); else if (dockOf(k) === 'bottom') lay.cur = k; applyLayout(); };
+  const movePanel = (k, d) => { for (const x of ['left', 'right', 'bottom']) lay[x] = lay[x].filter((y) => y !== k); lay[d].push(k); lay.closed = lay.closed.filter((x) => x !== k); if (d === 'bottom') lay.cur = k; applyLayout(); };
+  const useLayout = (id) => { lay = copyLayout(LAYOUTS[id]); applyLayout(); };
+  root.addEventListener('click', (e) => {
+    const t = e.target.closest('[data-btab]'); if (t) { lay.cur = t.dataset.btab; applyLayout(); return; }
+    const m = e.target.closest('[data-pnmenu]'); if (!m) return; const k = m.dataset.pnmenu; const here = dockOf(k);
+    menuAt(m, [PANELS[k][0], ...[['left', 'Move to the left', 'panel-left'], ['right', 'Move to the right', 'panel-right'], ['bottom', 'Move to the bottom', 'panel-bottom']].filter(([d]) => d !== here).map(([d, l, i]) => [l, i, () => movePanel(k, d)]), '-', ['Close panel', 'x', () => togglePanel(k, false)]]);
+  });
+  // drag the splitters
+  root.querySelectorAll('[data-split]').forEach((sp) => {
+    sp.addEventListener('pointerdown', (e) => {
+      e.preventDefault(); const d = sp.dataset.split; const start = lay.w[d]; const x0 = e.clientX, y0 = e.clientY; sp.classList.add('drag'); sp.setPointerCapture(e.pointerId);
+      const lim = d === 'bottom' ? [80, Math.max(120, innerHeight - 260)] : [170, Math.max(220, innerWidth * 0.45)];
+      const mv = (ev) => { const delta = d === 'left' ? ev.clientX - x0 : d === 'right' ? x0 - ev.clientX : y0 - ev.clientY; lay.w[d] = Math.round(Math.max(lim[0], Math.min(lim[1], start + delta))); Q(`[data-dock="${d}"]`).style.setProperty(d === 'bottom' ? '--h' : '--w', lay.w[d] + 'px'); };
+      const up = () => { sp.classList.remove('drag'); sp.removeEventListener('pointermove', mv); sp.removeEventListener('pointerup', up); sp.removeEventListener('pointercancel', up); saveLay(); };
+      sp.addEventListener('pointermove', mv); sp.addEventListener('pointerup', up); sp.addEventListener('pointercancel', up);
+    });
+    sp.addEventListener('dblclick', () => { const d = sp.dataset.split; lay.w[d] = LAYOUTS.nemzz.w[d]; applyLayout(); });
+  });
+  applyLayout();
 
   // ---------------- output ----------------
   const logEl = Q('#sxLog');
@@ -4622,10 +4709,13 @@ end)</pre></details></div>`,
       + group('Elements', tool('ins:TextLabel', 'type', 'TextLabel') + tool('ins:TextButton', 'mouse-pointer-click', 'TextButton') + tool('ins:TextBox', 'text-cursor-input', 'TextBox') + tool('ins:ImageLabel', 'image', 'ImageLabel'))
       + group('Style', tool('ins:UICorner', 'square-round-corner', 'Corner') + tool('ins:UIStroke', 'pen-line', 'Stroke') + tool('ins:UIPadding', 'square-dashed', 'Padding') + tool('ins:UIListLayout', 'list', 'List') + tool('ins:UIGridLayout', 'layout-grid', 'Grid') + tool('ins:UIGradient', 'blend', 'Gradient'))
       + group('Show', tool('showui', 'eye', 'Show UI', 'Show the StarterGui on top of the viewport'));
-    else if (rtab === 'test') h = group('Run', tool('play', 'play', 'Play', 'Play test (F5)') + tool('stop', 'square', 'Stop', 'Stop (Shift+F5)'))
+    else if (rtab === 'test') h = group('Run', tool('play', 'play', 'Play', 'Play test (F5)') + tool('pause', 'pause', 'Pause', 'Pause or resume the test (F6)') + tool('reset', 'rotate-ccw', 'Reset', 'Restart the test from the start') + tool('stop', 'square', 'Stop', 'Stop (Shift+F5)'))
+      + group('Check', tool('v:stats', 'gauge', 'Performance', 'Frames per second, parts and scripts'))
       + group('Output', tool('clear', 'trash-2', 'Clear output'))
       + group('Help', tool('help', 'book-open', 'Scripting help'));
-    else if (rtab === 'view') h = group('Panels', tool('v:left', 'package', 'Toolbox') + tool('v:right', 'panel-right', 'Explorer') + tool('v:out', 'terminal', 'Output'))
+    else if (rtab === 'view') h = group('Panels', tool('v:explorer', 'list-tree', 'Explorer') + tool('v:props', 'sliders-horizontal', 'Properties') + tool('v:assets', 'package', 'Assets') + tool('v:output', 'terminal', 'Output') + tool('v:stats', 'gauge', 'Performance'))
+      + group('Layout', tool('layout', 'layout-dashboard', 'Layouts ▾', 'Choose a panel layout'))
+      + group('Camera', tool('cam:persp', 'box', 'Perspective') + tool('cam:top', 'arrow-down-to-line', 'Top') + tool('cam:front', 'square', 'Front') + tool('cam:right', 'square-arrow-right', 'Side'))
       + group('Viewport', tool('grid', 'grid-2x2', 'Grid') + tool('focus', 'scan-search', 'Focus', 'Focus on selection (F)') + tool('showui', 'eye', 'Show UI'))
       + group('Help', tool('help', 'book-open', 'Scripting help') + tool('keys', 'keyboard', 'Shortcuts'));
     Q('#sxRibbon').innerHTML = h;
@@ -4637,8 +4727,8 @@ end)</pre></details></div>`,
   function syncRibbon() {
     $$('[data-t]', root).forEach((b) => {
       const t = b.dataset.t;
-      b.classList.toggle('on', ['select', 'move', 'scale', 'rotate'].includes(t) ? ed.tool === t : t === 'showui' ? ed.showGui : t === 'grid' ? ed.showGrid : t === 'v:left' ? !root.classList.contains('hide-left') : t === 'v:right' ? !root.classList.contains('hide-right') : t === 'v:out' ? !root.classList.contains('hide-out') : t === 'anchor' ? !!(sel().length && ed.selParts().length && ed.selParts().every((p) => p.p.Anchored)) : false);
-      if (['play'].includes(t)) b.disabled = !!testing; if (t === 'stop') b.disabled = !testing;
+      b.classList.toggle('on', ['select', 'move', 'scale', 'rotate'].includes(t) ? ed.tool === t : t === 'showui' ? ed.showGui : t === 'grid' ? ed.showGrid : t.startsWith('v:') ? !lay.closed.includes(t.slice(2)) : t === 'pause' ? !!(testing && testing.paused) : t === 'anchor' ? !!(sel().length && ed.selParts().length && ed.selParts().every((p) => p.p.Anchored)) : false);
+      if (['play'].includes(t)) b.disabled = !!testing; if (['stop', 'pause', 'reset'].includes(t)) b.disabled = !testing;
     });
   }
   Q('#sxTabs').onclick = (e) => { const b = e.target.closest('[data-rt]'); if (b) { rtab = b.dataset.rt; renderRibbon(); } };
@@ -4649,7 +4739,11 @@ end)</pre></details></div>`,
       if (['Ball', 'Cylinder', 'Wedge'].includes(c)) insert('Part', { shape: c }); else insert(c);
       return;
     }
-    if (t.startsWith('v:')) { root.classList.toggle('hide-' + t.slice(2)); syncRibbon(); return; }
+    if (t.startsWith('v:')) { togglePanel(t.slice(2)); syncRibbon(); return; }
+    if (t.startsWith('cam:')) { viewFrom(t.slice(4)); return; }
+    if (t === 'layout') { menuAt(btn, Object.entries(LAYOUTS).map(([id, L]) => [L.name, 'layout-dashboard', () => useLayout(id)])); return; }
+    if (t === 'pause') { pauseTest(); return; }
+    if (t === 'reset') { resetTest(); return; }
     if (t.startsWith('dummy:')) { addDummy(t.slice(6)); return; }
     if (t === 'animed') { openAnimEditor(); return; }
     if (t === 'pubacc') { publishAccessory(); return; }
@@ -4663,7 +4757,7 @@ end)</pre></details></div>`,
       case 'undo': undo(); break; case 'redo': redo(); break;
       case 'play': startTest(); break; case 'stop': stopTest(); break;
       case 'clear': logEl.innerHTML = ''; break;
-      case 'toolbox': root.classList.toggle('hide-left'); syncRibbon(); break;
+      case 'toolbox': togglePanel('assets'); syncRibbon(); break;
       case 'ui': insert('ScreenGui'); break;
       case 'partmenu': menuAt(btn, [['Block', 'box', () => insert('Part')], ['Sphere', 'circle', () => insert('Part', { shape: 'Ball' })], ['Cylinder', 'cylinder', () => insert('Part', { shape: 'Cylinder' })], ['Wedge', 'triangle-right', () => insert('Part', { shape: 'Wedge' })], ['Truss', 'grid-3x3', () => insert('TrussPart')], ['Spawn', 'flag', () => insert('SpawnLocation')]]); break;
       case 'color': colorPopover(btn); break;
@@ -4679,6 +4773,72 @@ end)</pre></details></div>`,
     }
   }
   renderRibbon();
+
+  // ---------------- menu bar: File, Edit, View, Create, Model, Animation, Test, Publish ----------------
+  const MENUS = {
+    File: () => [['New project', 'file-plus', () => navigate('/studio'), ''], ['Open project…', 'folder-open', () => navigate('/studio'), ''], '-',
+      ['Save', 'save', () => save(), 'Ctrl+S'], ['Download a copy (.nemzz)', 'download', exportProject, ''], '-', ['Exit Studio', 'log-out', () => navigate('/studio'), '']],
+    Edit: () => [['Undo', 'undo-2', undo, 'Ctrl+Z'], ['Redo', 'redo-2', redo, 'Ctrl+Y'], '-', ['Cut', 'scissors', cut, 'Ctrl+X'], ['Copy', 'copy', copy, 'Ctrl+C'], ['Paste', 'clipboard-paste', () => paste(false), 'Ctrl+V'], ['Duplicate', 'copy-plus', () => ed.duplicate(), 'Ctrl+D'], ['Delete', 'trash-2', () => ed.remove(), 'Del'], '-',
+      ['Select all parts', 'box-select', () => ed.select(W().S.Workspace.children.filter((c) => c.ClassName !== 'Camera' && c.ClassName !== 'Terrain')), 'Ctrl+A'], ['Select nothing', 'x', () => ed.select([]), 'Esc'], '-', ['Group', 'group', () => ed.group(), 'Ctrl+G'], ['Ungroup', 'ungroup', () => ed.ungroup(), 'Ctrl+U']],
+    View: () => [...Object.keys(PANELS).map((k) => [PANELS[k][0], PANELS[k][1], () => togglePanel(k), '', !lay.closed.includes(k)]), '-',
+      'Layout', ...Object.entries(LAYOUTS).map(([id, L]) => [L.name, 'layout-dashboard', () => useLayout(id), '']), '-',
+      'Camera', ['Perspective', 'box', () => viewFrom('persp'), ''], ['Top', 'arrow-down-to-line', () => viewFrom('top'), ''], ['Front', 'square', () => viewFrom('front'), ''], ['Side', 'square-arrow-right', () => viewFrom('right'), ''], ['Focus selection', 'scan-search', () => ed.focusSelection(), 'F'], '-',
+      ['Grid', 'grid-2x2', () => runTool('grid'), '', ed.showGrid], ['Show UI', 'eye', () => runTool('showui'), '', ed.showGui], ['Keyboard shortcuts', 'keyboard', keysModal, '?']],
+    Create: () => [['Block', 'box', () => insert('Part'), ''], ['Sphere', 'circle', () => insert('Part', { shape: 'Ball' }), ''], ['Cylinder', 'cylinder', () => insert('Part', { shape: 'Cylinder' }), ''], ['Wedge', 'triangle-right', () => insert('Part', { shape: 'Wedge' }), ''], ['Truss', 'grid-3x3', () => insert('TrussPart'), ''], ['Spawn point', 'flag', () => insert('SpawnLocation'), ''], '-',
+      ['Light', 'lightbulb', () => insert('PointLight'), ''], ['Particles', 'sparkles', () => insert('ParticleEmitter'), ''], ['Sound', 'volume-2', () => insert('Sound'), ''], '-', ['Script', 'file-code-2', () => insert('Script'), ''], ['LocalScript', 'file-code', () => insert('LocalScript'), ''], ['ScreenGui', 'monitor', () => insert('ScreenGui'), ''], '-', ['Any object…', 'plus-square', () => insertObjectMenu(Q('[data-menu="Create"]'), one() || W().S.Workspace), '']],
+    Model: () => [['Select', 'mouse-pointer-2', () => runTool('select'), 'Ctrl+1', ed.tool === 'select'], ['Move', 'move', () => runTool('move'), 'Ctrl+2', ed.tool === 'move'], ['Scale', 'scaling', () => runTool('scale'), 'Ctrl+3', ed.tool === 'scale'], ['Rotate', 'rotate-3d', () => runTool('rotate'), 'Ctrl+4', ed.tool === 'rotate'], '-',
+      ['Color…', 'palette', () => colorPopover(Q('[data-menu="Model"]')), ''], ['Material…', 'layers', () => runTool('material', Q('[data-menu="Model"]')), ''], ['Anchor / unanchor', 'anchor', () => runTool('anchor'), ''], '-', ['Snap settings', 'magnet', () => { rtab = 'model'; renderRibbon(); }, '']],
+    Animation: () => [['Insert R15 dummy', 'person-standing', () => addDummy('R15'), ''], ['Insert R6 dummy', 'person-standing', () => addDummy('R6'), ''], ['Animation Editor', 'clapperboard', () => openAnimEditor(), ''], ['Animation object', 'film', () => insert('Animation'), ''], '-',
+      ['Use selection as StarterCharacter', 'user-cog', () => setStarterCharacter(), ''], ['Body type…', 'users', () => runTool('bodytype', Q('[data-menu="Animation"]')), '']],
+    Test: () => [['Play', 'play', startTest, 'F5', false, !!testing], [testing && testing.paused ? 'Resume' : 'Pause', 'pause', pauseTest, 'F6', false, !testing], ['Reset', 'rotate-ccw', resetTest, '', false, !testing], ['Stop', 'square', stopTest, 'Shift+F5', false, !testing], '-', ['Performance', 'gauge', () => togglePanel('stats', true), ''], ['Clear output', 'trash-2', () => { logEl.innerHTML = ''; }, ''], ['Scripting help', 'book-open', helpModal, '']],
+    Publish: () => [[proj.gameId ? 'Update game on Nemzz' : 'Publish game to Nemzz', 'upload-cloud', () => Q('#sxPublish').click(), ''], '-', ['Publish accessory', 'crown', () => publishAccessory(), ''], ['Publish body part', 'person-standing', () => publishAccessory('head'), '']],
+  };
+  Q('#sxMenubar').innerHTML = Object.keys(MENUS).map((k) => `<button data-menu="${k}" aria-haspopup="menu">${k}</button>`).join('');
+  let openMenuName = null;
+  const showBarMenu = (b) => {
+    const k = b.dataset.menu; const items = MENUS[k]();
+    menuAt(b, items.map((it) => (typeof it === 'string' ? it : [it[0], it[1], it[2]])));
+    openMenuName = k; $$('[data-menu]', root).forEach((x) => x.classList.toggle('on', x === b));
+    const btns = $$('[data-mi]', menuEl);
+    items.forEach((it, i) => { if (!Array.isArray(it)) return; const el = btns.find((x) => +x.dataset.mi === i); if (!el) return; if (it[3]) el.insertAdjacentHTML('beforeend', `<span class="kb">${esc(it[3])}</span>`); if (it[4]) el.classList.add('chk'); if (it[5]) el.disabled = true; });
+  };
+  Q('#sxMenubar').onclick = (e) => { const b = e.target.closest('[data-menu]'); if (!b) return; if (menuEl && openMenuName === b.dataset.menu) { closeMenu(); return; } showBarMenu(b); };
+  Q('#sxMenubar').onmouseover = (e) => { const b = e.target.closest('[data-menu]'); if (b && menuEl && openMenuName && openMenuName !== b.dataset.menu) showBarMenu(b); };
+  function exportProject() {
+    flushEditors();
+    const blob = new Blob([JSON.stringify({ format: 'nemzz-studio', version: 1, title: Q('#sxTitle').value.trim() || proj.title, savedAt: new Date().toISOString(), data: snapData() })], { type: 'application/json' });
+    const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = (Q('#sxTitle').value.trim() || 'my-game').replace(/[^\w -]+/g, '').trim().replace(/ +/g, '-') + '.nemzz';
+    document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+    addLog('ok', 'Downloaded a copy of this project.');
+  }
+  // camera views: keep looking at the same spot (or the selection) from a new angle
+  function viewFrom(v) {
+    const ang = { persp: [Math.PI / 4, -0.55], top: [0, -1.55], front: [0, 0], right: [Math.PI / 2, 0] }[v]; if (!ang) return;
+    const M3 = T.M3, V3 = T.V3; const fwd = M3.apply(M3.mul(M3.ry(ed.cam.yaw), M3.rx(ed.cam.pitch)), new V3(0, 0, -1));
+    const target = ed.cam.pos.add(fwd.scale(40));
+    ed.cam.yaw = ang[0]; ed.cam.pitch = ang[1];
+    if (ed.selParts().length) { ed.focusSelection(); return; }
+    const nf = M3.apply(M3.mul(M3.ry(ed.cam.yaw), M3.rx(ed.cam.pitch)), new V3(0, 0, -1));
+    ed.cam.pos = target.sub(nf.scale(40));
+  }
+
+  // ---------------- performance panel (real numbers) ----------------
+  const statsEl = Q('#sxStats'); let edFrames = 0, edAt = performance.now(), edFps = 0, testStats = null;
+  const countFrame = () => { edFrames++; const n = performance.now(); if (n - edAt >= 1000) { edFps = Math.round(edFrames * 1000 / (n - edAt)); edFrames = 0; edAt = n; } if (root.isConnected) requestAnimationFrame(countFrame); };
+  requestAnimationFrame(countFrame);
+  function renderStats() {
+    if (!statsEl || !statsEl.offsetParent) return;
+    const box = (label, v, cls) => `<div class="${cls || ''}"><b>${esc(String(v))}</b><span>${esc(label)}</span></div>`;
+    if (testing && testStats) {
+      const s = testStats;
+      statsEl.innerHTML = box('Frames per second (test)', s.fps, s.fps < 30 ? 'bad' : 'ok') + box('Game work per frame', s.frameMs + ' ms', s.frameMs > 16 ? 'bad' : '') + box('Parts', s.parts) + box('Objects', s.instances) + box('Scripts', s.scripts) + box('Players', s.players) + box('Game time', s.time + ' s') + (s.paused ? box('State', 'Paused') : '');
+    } else {
+      let parts = 0, inst = 0, scripts = 0; for (const d of W().game.descendants()) { inst++; if (d.isA('BasePart')) parts++; if (d.isA('LuaSourceContainer')) scripts++; }
+      const mem = performance.memory ? Math.round(performance.memory.usedJSHeapSize / 1048576) + ' MB' : '–';
+      statsEl.innerHTML = box('Frames per second (editor)', edFps, edFps && edFps < 30 ? 'bad' : 'ok') + box('Parts', parts, parts > 3000 ? 'bad' : '') + box('Objects', inst) + box('Scripts', scripts) + box('Selected', ed.sel.size) + box('Memory used', mem) + (testing ? box('Test', 'Starting…') : '');
+    }
+  }
+  every(1000, renderStats);
 
   // ---------------- menus & popovers ----------------
   let menuEl = null;
@@ -4944,18 +5104,26 @@ end)</pre></details></div>`,
     const bad = allScripts().map((s) => [s, NZE.parseLua(s.p.Source)]).filter(([, r]) => r);
     for (const [s, r] of bad) addLog('error', `${s.fullName()}:${r.line}: ${r.message}`);
     const wrap = document.createElement('div'); wrap.className = 'sx-play';
-    wrap.innerHTML = `<div class="sx-testbar">${ic('flask-conical')}<span>Testing as ${esc(state.me.displayName)}</span><button class="sx-b stop" id="sxStopT">${ic('square')}Stop</button></div><iframe title="Play test" sandbox="allow-scripts allow-pointer-lock"></iframe>`;
+    wrap.innerHTML = `<div class="sx-testbar">${ic('flask-conical')}<span>Testing as ${esc(state.me.displayName)}</span><button class="sx-b" id="sxPauseT" title="Pause or resume (F6)">${ic('pause')}Pause</button><button class="sx-b" id="sxResetT" title="Restart the test">${ic('rotate-ccw')}Reset</button><button class="sx-b stop" id="sxStopT">${ic('square')}Stop</button></div><iframe title="Play test" sandbox="allow-scripts allow-pointer-lock"></iframe>`;
     stage.appendChild(wrap);
     const frame = $('iframe', wrap);
     testing = { wrap, frame };
     frame.srcdoc = studioDoc(snapData(), { studioTest: true, user: { id: state.me.id, username: state.me.username, displayName: state.me.displayName, look } });
     frame.addEventListener('load', () => { try { frame.focus(); } catch (_) { /* ignore */ } });
-    $('#sxStopT', wrap).onclick = stopTest;
+    $('#sxStopT', wrap).onclick = stopTest; $('#sxPauseT', wrap).onclick = pauseTest; $('#sxResetT', wrap).onclick = resetTest; testStats = null;
     ed.active = false; addLog('info', 'Play test started. Press Stop (or Shift+F5) to go back to editing. Changes made while playing are not kept.');
     Q('#sxPlay').disabled = true; syncRibbon(); icons();
   }
+  function pauseTest() {
+    if (!testing) return; testing.paused = !testing.paused;
+    try { testing.frame.contentWindow.postMessage({ type: 'nemzz:pause', paused: testing.paused }, '*'); } catch (_) { /* gone */ }
+    const b = $('#sxPauseT', testing.wrap); b.innerHTML = `${ic(testing.paused ? 'play' : 'pause')}${testing.paused ? 'Resume' : 'Pause'}`; icons();
+    addLog('info', testing.paused ? 'Test paused. The game is frozen; click Resume (F6) to continue.' : 'Test resumed.'); syncRibbon();
+    if (!testing.paused) { try { testing.frame.focus(); } catch (_) { /* ignore */ } }
+  }
+  async function resetTest() { if (!testing) return; stopTest(); addLog('info', 'Restarting the test…'); await startTest(); }
   function stopTest() {
-    if (!testing) return;
+    if (!testing) return; testStats = null;
     testing.wrap.remove(); testing = null; ed.active = !active; Q('#sxPlay').disabled = false; syncRibbon();
     addLog('info', 'Play test stopped.');
   }
@@ -4963,6 +5131,7 @@ end)</pre></details></div>`,
     if (!testing || e.source !== testing.frame.contentWindow) return;
     const msg = e.data; if (!msg || typeof msg !== 'object') return;
     const post = (m2) => { try { testing.frame.contentWindow.postMessage(m2, '*'); } catch (_) { /* gone */ } };
+    if (msg.type === 'nemzz:stats') { testStats = msg; return; }
     if (msg.type === 'nemzz:log') addLog(['print', 'info'].includes(msg.kind) ? '' : msg.kind, String(msg.text || '').slice(0, 2000));
     else if (msg.type === 'nemzz:hello') post({ type: 'nemzz:init', version: 1, user: { id: state.me.id, username: state.me.username, displayName: state.me.displayName, look: MY_LOOK }, room: null, connected: true });
     else if (msg.type === 'nemzz:anim') api('/api/animations/' + encodeURIComponent(String(msg.id).replace(/\D/g, ''))).then((r) => post({ type: 'nemzz:animr', requestId: msg.requestId, id: msg.id, data: r.data })).catch(() => post({ type: 'nemzz:animr', requestId: msg.requestId, id: msg.id, data: null }));
@@ -5061,6 +5230,7 @@ end)</pre></details></div>`,
     const ctrl = e.ctrlKey || e.metaKey; const k = e.key.toLowerCase();
     if (ctrl && k === 's') { e.preventDefault(); save(); return; }
     if (e.key === 'F5') { e.preventDefault(); if (e.shiftKey) stopTest(); else startTest(); return; }
+    if (e.key === 'F6') { e.preventDefault(); pauseTest(); return; }
     if (testing || typing() || active) { if (e.key === 'Escape' && menuEl) closeMenu(); return; }
     if (ctrl && k === 'z') { e.preventDefault(); e.shiftKey ? redo() : undo(); }
     else if (ctrl && k === 'y') { e.preventDefault(); redo(); }
@@ -5072,6 +5242,7 @@ end)</pre></details></div>`,
     else if (ctrl && k === 'u') { e.preventDefault(); ed.ungroup(); }
     else if (ctrl && ['1', '2', '3', '4'].includes(e.key)) { e.preventDefault(); ed.tool = ['select', 'move', 'scale', 'rotate'][+e.key - 1]; syncRibbon(); }
     else if (e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); ed.remove(); }
+    else if (ctrl && k === 'a') { e.preventDefault(); ed.select(W().S.Workspace.children.filter((c) => c.ClassName !== 'Camera' && c.ClassName !== 'Terrain')); }
     else if (e.key === 'F2') { e.preventDefault(); const s = one(); if (s && !s.service) renameRow(s); }
     else if (e.key === 'Escape') { closeMenu(); ed.select([]); }
   };
@@ -11547,6 +11718,7 @@ function bootPlay(data, cfg = {}) {
     else if (m.type === 'nemzz:imgr') { const p = imgWait.get(m.requestId); if (p) { imgWait.delete(m.requestId); if (typeof m.dataUrl === 'string' && /^data:image\/(png|jpeg|webp|gif);base64,/.test(m.dataUrl)) { const im = new Image(); im.onload = () => p.res(im); im.onerror = () => p.rej(new Error('bad image')); im.src = m.dataUrl; } else p.rej(new Error('image unavailable')); } }
     else if (m.type === 'nemzz:passr') { const f = world.passWait.get(m.requestId); if (f) { world.passWait.delete(m.requestId); f(!!m.purchased); } }
     else if (m.type === 'nemzz:animr') { const f = animWait.get(m.requestId); if (f) { animWait.delete(m.requestId); f(m.data && typeof m.data === 'object' ? m.data : null); } }
+    else if (m.type === 'nemzz:pause') { paused = !!m.paused; acc = 0; }
     else if (m.type === 'nemzz:connection' && !m.connected) toast('Connection lost. Reconnecting…');
   });
   // clothing images are fetched by the Nemzz page (this frame has no network access) and passed in as data URLs
@@ -11634,13 +11806,24 @@ function bootPlay(data, cfg = {}) {
   const speedo = $id('speedo');
 
   // ---- main loop ----
-  let last = performance.now(), acc = 0; const STEP = 1 / 60;
+  let last = performance.now(), acc = 0; const STEP = 1 / 60; let paused = false;
+  // Studio test: report real performance numbers once a second.
+  let stFrames = 0, stWork = 0, stAt = performance.now();
+  function reportStats(now, work) {
+    stFrames++; stWork += work; if (now - stAt < 1000) return;
+    let parts = 0, inst = 0, scripts = 0; for (const d of world.game.descendants()) { inst++; if (d.isA && d.isA('BasePart')) parts++; if (d.ClassName === 'Script' || d.ClassName === 'LocalScript') scripts++; }
+    post({ type: 'nemzz:stats', fps: Math.round(stFrames * 1000 / (now - stAt)), frameMs: +(stWork / stFrames).toFixed(2), parts, instances: inst, scripts, players: world.S.Players.children.length, time: +world.time.toFixed(1), paused });
+    stFrames = 0; stWork = 0; stAt = now;
+  }
   function resize() { const dpr = Math.min(2, window.devicePixelRatio || 1); const w = Math.max(1, Math.round(canvas.clientWidth * dpr)), h = Math.max(1, Math.round(canvas.clientHeight * dpr)); if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; } world.viewW = canvas.clientWidth; world.viewH = canvas.clientHeight; }
   function loop(now) {
     if (!running) return;
     requestAnimationFrame(loop);
     let dt = Math.min(0.1, (now - last) / 1000); last = now;
     resize();
+    const t0 = performance.now();
+    if (cfg.studioTest) Promise.resolve().then(() => reportStats(now, performance.now() - t0));
+    if (paused) { try { updateCamera(); renderer.render(world, cam, { hideChar: cam.dist <= 1 }); } catch (_) {} return; }
     try {
       // movement input relative to the camera
       const ctl = world.localCtl;
