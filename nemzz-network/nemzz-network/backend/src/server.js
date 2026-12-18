@@ -68,6 +68,7 @@ app.use('/api/auth', require('./routes/auth').router);
 app.use('/api/users', require('./routes/users'));
 app.use('/api/friends', require('./routes/friends'));
 app.use('/api', require('./routes/economy').router);
+app.use('/api', require('./routes/home'));
 app.use('/api/games', require('./routes/games').router);
 app.use('/api/conversations', require('./routes/messages').router);
 app.use('/api/community', require('./routes/community').router);

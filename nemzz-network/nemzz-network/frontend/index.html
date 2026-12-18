@@ -1123,12 +1123,15 @@ async function pageHome(_m, _q, tok) {
       <p>${me ? 'Pick up where you left off, or find something new to play with friends.' : 'Browser games, friends, chat and real multiplayer rooms in one place.'}</p></div>
       ${me ? '' : '<div class="row"><a class="btn primary" href="#/register">Create free account</a><a class="btn ghost" href="#/login">Log in</a></div>'}</div>
     ${annHtml}
+    ${me ? '<section class="section" id="homeHub" aria-label="Daily rewards and quests"><div class="skel" style="height:300px;border-radius:22px"></div></section>' : ''}
     <div class="hero ${slides.length ? '' : 'hero-empty'}" id="hero">
       ${slides.length ? '' : `<div class="hero-copy"><div class="hero-title">Play together.<br>Connect. Explore.</div>
         <p>${noGames ? 'The game library is being set up. New games will appear here as soon as they are published.' : 'Browse the library to find your next favorite game.'}</p>
         <div class="row">${noGames && isAdmin() ? `<a class="btn primary lg" href="#/admin/games">${ic('plus')}Add your first game</a>` : `<a class="btn primary lg" href="#/games">${ic('gamepad-2')}Browse games</a>`}</div></div>`}
     </div>
+    <section class="section" id="homeLive"></section>
     ${me ? gameRow('Continue playing', d.continuePlaying, '/profile/' + me.username, 'Your activity') : ''}
+    ${d.community.games ? '<section class="section panel" id="homeCharts"></section>' : ''}
     ${me ? gameRow('Recommended for you', d.recommended) : ''}
     ${gameRow('Trending this week', d.trending, '/games?sort=popular')}
     ${gameRow('Featured games', d.featured, '/games?featured=1')}
@@ -1154,6 +1157,9 @@ async function pageHome(_m, _q, tok) {
       </div>
     </section>`);
   if (slides.length) mountHero($('#hero'), slides);
+  if ($('#homeCharts')) mountTopCharts($('#homeCharts'), d, tok);
+  mountHomeLive($('#homeLive'), tok);
+  if (me) mountHomeHub($('#homeHub'), tok);
 }
 
 function verifyBanner() {
@@ -4372,8 +4378,9 @@ async function pageStudio(m, _q, tok) {
     for (const s of allScripts()) { const v = srcs.get(s.fullName()); if (v !== undefined) s.p.Source = v; }
     remapTabs(); return r;
   };
-  const undo = () => { if (!keepScripts(() => ed.doUndo())) addLog('info', 'Nothing to undo.'); };
-  const redo = () => { if (!keepScripts(() => ed.doRedo())) addLog('info', 'Nothing to redo.'); };
+  const undo = () => { if (MDL && MDL.active) MDL.exit(); if (!keepScripts(() => ed.doUndo())) addLog('info', 'Nothing to undo.'); };
+  const redo = () => { if (MDL && MDL.active) MDL.exit(); if (!keepScripts(() => ed.doRedo())) addLog('info', 'Nothing to redo.'); };
+  let MDL = null;
 
   // ---------------- insert helpers ----------------
   const isGuiCont = (i) => i && (NZE.isA(i.ClassName, 'GuiObject') || i.ClassName === 'ScreenGui' || i.ClassName === 'BillboardGui');
@@ -4437,6 +4444,7 @@ async function pageStudio(m, _q, tok) {
   let AE = null;
   function closeAnimEditor() { if (!AE) return; ed.partHook = null; ed.pointerHook = null; ed.animOverlay = null; window.__nzRingPoint = null; AE.playing = false; AE.pv.restore(); AE.el.remove(); AE = null; }
   function openAnimEditor(fromAnim) {
+    if (MDL && MDL.active) MDL.exit();
     if (testing) return toast('Stop the play test first.', 'err');
     const model = rigOfSel(); if (!model) return toast('Select a rig first. Insert one from AVATAR › R15 Dummy or R6 Dummy.', 'err');
     closeAnimEditor();
@@ -4681,7 +4689,7 @@ end)</pre></details></div>`,
   };
 
   // ---------------- ribbon ----------------
-  const RT = { home: 'HOME', model: 'MODEL', avatar: 'AVATAR', ui: 'UI', test: 'TEST', view: 'VIEW' };
+  const RT = { home: 'HOME', model: 'MODEL', mesh: 'MESH ✦', avatar: 'AVATAR', ui: 'UI', test: 'TEST', view: 'VIEW' };
   let rtab = 'home';
   const tool = (id, icon, label, title) => `<button class="sx-tool" data-t="${id}" title="${esc(title || label)}">${ic(icon)}<span>${esc(label)}</span></button>`;
   const group = (label, html) => `<div class="sx-group"><div class="sx-gtools">${html}</div><div class="gl">${esc(label)}</div></div>`;
@@ -4692,7 +4700,7 @@ end)</pre></details></div>`,
       + group('Tools', tool('select', 'mouse-pointer-2', 'Select', 'Select (Ctrl+1)') + tool('move', 'move', 'Move', 'Move (Ctrl+2)') + tool('scale', 'scaling', 'Scale', 'Scale (Ctrl+3)') + tool('rotate', 'rotate-3d', 'Rotate', 'Rotate (Ctrl+4)'))
       + group('Insert', tool('partmenu', 'box', 'Part ▾', 'Insert a part') + tool('toolbox', 'package', 'Toolbox', 'Show or hide the Toolbox') + tool('ui', 'monitor', 'UI', 'Insert a ScreenGui'))
       + group('Edit', tool('color', 'palette', 'Color', 'Part color') + tool('material', 'layers', 'Material', 'Part material') + tool('anchor', 'anchor', 'Anchor', 'Anchored parts do not fall') + tool('group', 'group', 'Group', 'Group into a Model (Ctrl+G)') + tool('ungroup', 'ungroup', 'Ungroup', 'Ungroup (Ctrl+U)'))
-      + group('Test', tool('play', 'play', 'Play', 'Play test (F5)'))
+      + group('Quick tools', tool('q:drop', 'arrow-down-to-line', 'Drop', 'Drop the selection onto whatever is below it') + tool('q:align', 'align-center-horizontal', 'Align ▾', 'Line up the selected objects') + tool('q:spread', 'layout-grid', 'Copies ▾', 'Make copies in a row, circle, grid or staircase') + tool('q:paint', 'paintbrush', 'Rainbow', 'Give each selected part a random bright color') + tool('q:lock', 'lock', 'Lock', 'Lock or unlock: locked parts cannot be clicked or moved by mistake') + tool('q:shot', 'camera', 'Photo', 'Save a picture of the viewport'))
       + group('History', tool('undo', 'undo-2', 'Undo', 'Undo (Ctrl+Z)') + tool('redo', 'redo-2', 'Redo', 'Redo (Ctrl+Y)'));
     else if (rtab === 'model') h = group('Snap to grid', `<div class="sx-mini"><label>Move <input type="number" id="sxMoveStep" min="0" step="0.25" value="${ed.moveStep}"> studs</label><label>Rotate <input type="number" id="sxRotStep" min="0" step="5" value="${ed.rotStep}"> °</label></div>`)
       + group('Parts', tool('ins:Part', 'box', 'Block') + tool('ins:Ball', 'circle', 'Sphere') + tool('ins:Cylinder', 'cylinder', 'Cylinder') + tool('ins:Wedge', 'triangle-right', 'Wedge') + tool('ins:TrussPart', 'grid-3x3', 'Truss') + tool('ins:SpawnLocation', 'flag', 'Spawn'))
@@ -4701,6 +4709,12 @@ end)</pre></details></div>`,
       + group('Gameplay', tool('ins:Tool', 'sword', 'Tool') + tool('ins:Seat', 'armchair', 'Seat') + tool('ins:VehicleSeat', 'car-front', 'Driver seat'))
       + group('Interaction', tool('ins:ProximityPrompt', 'hand', 'Prompt') + tool('ins:ClickDetector', 'mouse-pointer-2', 'Click') + tool('ins:RemoteEvent', 'radio', 'Remote'))
       + group('Scripts', tool('ins:Script', 'file-code-2', 'Script') + tool('ins:LocalScript', 'file-code', 'LocalScript') + tool('ins:ModuleScript', 'package', 'Module') + tool('insobj', 'plus-square', 'Insert Object'));
+    else if (rtab === 'mesh') h = group('Add mesh', tool('mesh:add:cube', 'box', 'Cube') + tool('mesh:add:sphere', 'circle', 'Sphere') + tool('mesh:add:cylinder', 'cylinder', 'Cylinder') + tool('mesh:add:plane', 'square', 'Plane') + tool('mesh:addmenu', 'plus', 'More ▾', 'Cone, torus, grid, circle'))
+      + group('Edit', tool('mesh:edit', 'pen-tool', 'Edit mesh', 'Edit points, edges and faces (Tab)') + tool('mesh:convert', 'shapes', 'To mesh', 'Turn the selected parts into editable meshes'))
+      + group('Combine', tool('mesh:union', 'squares-unite', 'Union', 'Join the selected objects into one') + tool('mesh:subtract', 'squares-subtract', 'Subtract', 'Cut the other selected objects out of the first one') + tool('mesh:intersect', 'squares-intersect', 'Intersect', 'Keep only where they overlap'))
+      + group('Modifiers', tool('mesh:mirror', 'flip-horizontal-2', 'Mirror') + tool('mesh:array', 'copy', 'Array') + tool('mesh:subsurf', 'circle-dot', 'Subdivide') + tool('mesh:mods', 'sliders-horizontal', 'Modifiers…'))
+      + group('Look', tool('mesh:smooth', 'circle', 'Smooth', 'Shade smooth') + tool('mesh:flat', 'hexagon', 'Flat', 'Shade flat'))
+      + group('File', tool('mesh:import', 'file-up', 'Import .obj', 'Bring in a model from Blender or another 3D app') + tool('mesh:export', 'file-down', 'Export .obj', 'Save the selected objects as an .obj file'))
     else if (rtab === 'avatar') h = group('Rig builder', tool('dummy:R15', 'person-standing', 'R15 Dummy', 'Insert a 15-part dummy') + tool('dummy:R6', 'person-standing', 'R6 Dummy', 'Insert a classic 6-part dummy'))
       + group('Animation', tool('animed', 'clapperboard', 'Animation Editor', 'Select a dummy, then open the Animation Editor') + tool('ins:Animation', 'film', 'Animation'))
       + group('Character', tool('startchar', 'user-cog', 'StarterCharacter', 'Use the selected model as everyone’s character in this game') + tool('bodytype', 'users', 'Body type', 'R15, R6 or the player’s choice'))
@@ -4727,13 +4741,81 @@ end)</pre></details></div>`,
   function syncRibbon() {
     $$('[data-t]', root).forEach((b) => {
       const t = b.dataset.t;
-      b.classList.toggle('on', ['select', 'move', 'scale', 'rotate'].includes(t) ? ed.tool === t : t === 'showui' ? ed.showGui : t === 'grid' ? ed.showGrid : t.startsWith('v:') ? !lay.closed.includes(t.slice(2)) : t === 'pause' ? !!(testing && testing.paused) : t === 'anchor' ? !!(sel().length && ed.selParts().length && ed.selParts().every((p) => p.p.Anchored)) : false);
+      b.classList.toggle('on', ['select', 'move', 'scale', 'rotate'].includes(t) ? ed.tool === t : t === 'showui' ? ed.showGui : t === 'grid' ? ed.showGrid : t.startsWith('v:') ? !lay.closed.includes(t.slice(2)) : t === 'mesh:edit' ? !!(MDL && MDL.active) : t === 'pause' ? !!(testing && testing.paused) : t === 'anchor' ? !!(sel().length && ed.selParts().length && ed.selParts().every((p) => p.p.Anchored)) : false);
       if (['play'].includes(t)) b.disabled = !!testing; if (['stop', 'pause', 'reset'].includes(t)) b.disabled = !testing;
     });
   }
   Q('#sxTabs').onclick = (e) => { const b = e.target.closest('[data-rt]'); if (b) { rtab = b.dataset.rt; renderRibbon(); } };
   Q('#sxRibbon').onclick = (e) => { const b = e.target.closest('[data-t]'); if (b && !b.disabled) runTool(b.dataset.t, b); };
+  // ---------------- quick tools (HOME tab) ----------------
+  const qParts = (i) => (NZE.isPart(i) ? [i] : []).concat(i.descendants().filter((x) => NZE.isPart(x)));
+  const qTargets = () => [...ed.sel].filter((i) => qParts(i).length && W().inWorkspace(i));
+  function qBounds(list) {
+    let mn = [Infinity, Infinity, Infinity], mx = [-Infinity, -Infinity, -Infinity];
+    for (const p of list) { const m = NZE.partRot(p), s = p.p.Size, c = p.p.Position; const e = [Math.abs(m[0]) * s.x / 2 + Math.abs(m[1]) * s.y / 2 + Math.abs(m[2]) * s.z / 2, Math.abs(m[3]) * s.x / 2 + Math.abs(m[4]) * s.y / 2 + Math.abs(m[5]) * s.z / 2, Math.abs(m[6]) * s.x / 2 + Math.abs(m[7]) * s.y / 2 + Math.abs(m[8]) * s.z / 2]; const cc = [c.x, c.y, c.z]; for (let k = 0; k < 3; k++) { mn[k] = Math.min(mn[k], cc[k] - e[k]); mx[k] = Math.max(mx[k], cc[k] + e[k]); } }
+    return { min: mn, max: mx, c: mn.map((v, k) => (v + mx[k]) / 2), size: mn.map((v, k) => mx[k] - v) };
+  }
+  const qMove = (inst, d) => { for (const p of qParts(inst)) p.setRaw('Position', p.p.Position.add(d)); };
+  const needQ = () => { const l = qTargets(); if (!l.length) toast('Select one or more parts or models in the Workspace first.', 'info'); return l; };
+  function qDrop() {
+    const list = needQ(); if (!list.length) return; ed.checkpoint(); let moved = 0;
+    for (const i of list) {
+      const ps = qParts(i); const own = new Set(ps); const b = qBounds(ps); let best = null;
+      for (const [dx, dz] of [[0, 0], [-0.4, -0.4], [0.4, -0.4], [-0.4, 0.4], [0.4, 0.4]]) {
+        const o = new T.V3(b.c[0] + dx * b.size[0], b.min[1] + 0.01, b.c[2] + dz * b.size[2]);
+        const h = W().raycast(o, new T.V3(0, -2000, 0), (p) => !own.has(p)); if (h && (best === null || h.pos.y > best)) best = h.pos.y;
+      }
+      const floor = best === null ? 0 : best; const dy = floor - b.min[1]; if (Math.abs(dy) > 1e-4) { qMove(i, new T.V3(0, dy, 0)); moved++; }
+    }
+    propsDirty = true; addLog('ok', moved ? `Dropped ${moved} object${moved > 1 ? 's' : ''} onto the ground.` : 'Already sitting on the ground.');
+  }
+  function qAlign(btn) {
+    const go = (axis, where) => {
+      const list = needQ(); if (list.length < 2) return toast('Select 2 or more objects to align. The first one you selected stays put.', 'info');
+      ed.checkpoint(); const ref = qBounds(qParts(list[0])); const target = where === 'min' ? ref.min[axis] : where === 'max' ? ref.max[axis] : ref.c[axis];
+      for (const i of list.slice(1)) { const b = qBounds(qParts(i)); const cur = where === 'min' ? b.min[axis] : where === 'max' ? b.max[axis] : b.c[axis]; const d = [0, 0, 0]; d[axis] = target - cur; qMove(i, new T.V3(d[0], d[1], d[2])); }
+      propsDirty = true; addLog('ok', `Lined up ${list.length - 1} object${list.length > 2 ? 's' : ''} with “${list[0].Name}”.`);
+    };
+    menuAt(btn, ['Line up with the first selected', ['Left edges (X)', 'align-start-vertical', () => go(0, 'min')], ['Centers (X)', 'align-center-vertical', () => go(0, 'center')], ['Right edges (X)', 'align-end-vertical', () => go(0, 'max')], '-',
+      ['Bottoms (Y)', 'align-end-horizontal', () => go(1, 'min')], ['Middles (Y)', 'align-center-horizontal', () => go(1, 'center')], ['Tops (Y)', 'align-start-horizontal', () => go(1, 'max')], '-',
+      ['Fronts (Z)', 'align-start-vertical', () => go(2, 'min')], ['Centers (Z)', 'align-center-vertical', () => go(2, 'center')], ['Backs (Z)', 'align-end-vertical', () => go(2, 'max')]]);
+  }
+  function qSpread(btn) {
+    const make = (kind) => {
+      const list = needQ(); if (!list.length) return; ed.checkpoint(); const made = [];
+      const all = list.flatMap(qParts); const b = qBounds(all); const gap = 1; const W0 = b.size[0] + gap, D0 = b.size[2] + gap, H0 = b.size[1];
+      const spots = kind === 'row' ? [1, 2, 3, 4].map((k) => [k * W0, 0, 0, 0]) : kind === 'grid' ? [[1, 0], [2, 0], [0, 1], [1, 1], [2, 1], [0, 2], [1, 2], [2, 2]].map(([x, z]) => [x * W0, 0, z * D0, 0])
+        : kind === 'stairs' ? [1, 2, 3, 4, 5].map((k) => [0, k * H0, -k * D0, 0])
+        : [1, 2, 3, 4, 5, 6, 7].map((k) => { const a = k / 8 * Math.PI * 2; const r = Math.max(W0, D0) * 8 / (2 * Math.PI) + Math.max(W0, D0) / 2; return [Math.sin(a) * r, 0, (Math.cos(a) - 1) * r, a]; });
+      const center = new T.V3(b.c[0], b.c[1], b.c[2] - (kind === 'circle' ? Math.max(W0, D0) * 8 / (2 * Math.PI) + Math.max(W0, D0) / 2 : 0));
+      for (const [dx, dy, dz, ang] of spots) for (const i of list) {
+        const c = i.clone(); if (!c) continue; c.setParent(i.parent); made.push(c);
+        for (const p of qParts(c)) {
+          if (ang) { const o = p.p.Orientation; p.setRaw('Orientation', new T.V3(o.x, (o.y + ang * 180 / Math.PI) % 360, o.z)); p.setRaw('Position', rotAround(p.p.Position, center, ang)); }
+          else p.setRaw('Position', p.p.Position.add(new T.V3(dx, dy, dz)));
+        }
+      }
+      ed.select(list.concat(made)); explorerDirty = true; addLog('ok', `Made ${made.length} cop${made.length === 1 ? 'y' : 'ies'} (${{ row: 'in a row', grid: 'in a 3×3 grid', stairs: 'as a staircase', circle: 'in a circle' }[kind]}).`);
+    };
+    menuAt(btn, ['Make copies', ['In a row (4 copies)', 'columns-3', () => make('row')], ['In a 3×3 grid', 'grid-3x3', () => make('grid')], ['In a circle (8 around)', 'circle-dashed', () => make('circle')], ['As stairs (5 steps)', 'trending-up', () => make('stairs')]]);
+  }
+  function rotAround(pos, c, a) { const rel = pos.sub(c); const ca = Math.cos(a), sa = Math.sin(a); return new T.V3(c.x + rel.x * ca + rel.z * sa, pos.y, c.z - rel.x * sa + rel.z * ca); }
+  function qPaint() {
+    const ps = needQ().flatMap(qParts); if (!ps.length) return; ed.checkpoint();
+    ps.forEach((p, k) => { const h = ((k * 0.618034 + Math.random() * 0.2) % 1) * 6; const f = (n) => { const x = (n + h) % 6; return Math.max(0, Math.min(1, Math.abs(x - 3) - 1)); }; p.setRaw('Color', new T.C3(0.25 + 0.7 * f(0), 0.25 + 0.7 * f(4), 0.25 + 0.7 * f(2))); });
+    propsDirty = true; addLog('ok', `Painted ${ps.length} part${ps.length > 1 ? 's' : ''} in random bright colors.`);
+  }
+  function qLock() {
+    const ps = needQ().flatMap(qParts); if (!ps.length) return; const lock = !ps.every((p) => p.p.Locked); ed.checkpoint(); for (const p of ps) p.setRaw('Locked', lock);
+    if (lock) ed.select([]); propsDirty = true; explorerDirty = true; addLog('ok', lock ? `Locked ${ps.length} part${ps.length > 1 ? 's' : ''}: they can't be clicked in the viewport now. Select them in the Explorer and press Lock again to unlock.` : `Unlocked ${ps.length} part${ps.length > 1 ? 's' : ''}.`);
+  }
+  function qShot() {
+    const url = ed.screenshot(1920, 1080); const a = document.createElement('a'); a.href = url; a.download = ((Q('#sxTitle').value.trim() || 'my-game').replace(/[^\w -]+/g, '').trim().replace(/ +/g, '-')) + '-photo.jpg';
+    document.body.appendChild(a); a.click(); a.remove(); addLog('ok', 'Saved a 1920×1080 picture of the viewport.');
+  }
   function runTool(t, btn) {
+    if (t.startsWith('q:')) { ({ drop: qDrop, align: () => qAlign(btn), spread: () => qSpread(btn), paint: qPaint, lock: qLock, shot: qShot })[t.slice(2)](); return; }
+    if (t.startsWith('mesh:')) { if (!MDL) return; MDL.tool(t.slice(5), btn); syncRibbon(); return; }
     if (t.startsWith('ins:')) {
       const c = t.slice(4);
       if (['Ball', 'Cylinder', 'Wedge'].includes(c)) insert('Part', { shape: c }); else insert(c);
@@ -4774,10 +4856,11 @@ end)</pre></details></div>`,
   }
   renderRibbon();
 
+  MDL = createModeler({ ed, root, Q, T, W, addLog, toast, menuAt, refresh: () => { explorerDirty = true; propsDirty = true; syncRibbon(); }, onDirty: () => { if (typeof markDirty === 'function') markDirty(); } });
   // ---------------- menu bar: File, Edit, View, Create, Model, Animation, Test, Publish ----------------
   const MENUS = {
     File: () => [['New project', 'file-plus', () => navigate('/studio'), ''], ['Open project…', 'folder-open', () => navigate('/studio'), ''], '-',
-      ['Save', 'save', () => save(), 'Ctrl+S'], ['Download a copy (.nemzz)', 'download', exportProject, ''], '-', ['Exit Studio', 'log-out', () => navigate('/studio'), '']],
+      ['Save', 'save', () => save(), 'Ctrl+S'], ['Download a copy (.nemzz)', 'download', exportProject, ''], '-', ['Import 3D model (.obj)…', 'file-up', () => MDL.importOBJ(), ''], ['Export selection (.obj)', 'file-down', () => MDL.exportOBJ(), ''], '-', ['Exit Studio', 'log-out', () => navigate('/studio'), '']],
     Edit: () => [['Undo', 'undo-2', undo, 'Ctrl+Z'], ['Redo', 'redo-2', redo, 'Ctrl+Y'], '-', ['Cut', 'scissors', cut, 'Ctrl+X'], ['Copy', 'copy', copy, 'Ctrl+C'], ['Paste', 'clipboard-paste', () => paste(false), 'Ctrl+V'], ['Duplicate', 'copy-plus', () => ed.duplicate(), 'Ctrl+D'], ['Delete', 'trash-2', () => ed.remove(), 'Del'], '-',
       ['Select all parts', 'box-select', () => ed.select(W().S.Workspace.children.filter((c) => c.ClassName !== 'Camera' && c.ClassName !== 'Terrain')), 'Ctrl+A'], ['Select nothing', 'x', () => ed.select([]), 'Esc'], '-', ['Group', 'group', () => ed.group(), 'Ctrl+G'], ['Ungroup', 'ungroup', () => ed.ungroup(), 'Ctrl+U']],
     View: () => [...Object.keys(PANELS).map((k) => [PANELS[k][0], PANELS[k][1], () => togglePanel(k), '', !lay.closed.includes(k)]), '-',
@@ -4787,6 +4870,7 @@ end)</pre></details></div>`,
     Create: () => [['Block', 'box', () => insert('Part'), ''], ['Sphere', 'circle', () => insert('Part', { shape: 'Ball' }), ''], ['Cylinder', 'cylinder', () => insert('Part', { shape: 'Cylinder' }), ''], ['Wedge', 'triangle-right', () => insert('Part', { shape: 'Wedge' }), ''], ['Truss', 'grid-3x3', () => insert('TrussPart'), ''], ['Spawn point', 'flag', () => insert('SpawnLocation'), ''], '-',
       ['Light', 'lightbulb', () => insert('PointLight'), ''], ['Particles', 'sparkles', () => insert('ParticleEmitter'), ''], ['Sound', 'volume-2', () => insert('Sound'), ''], '-', ['Script', 'file-code-2', () => insert('Script'), ''], ['LocalScript', 'file-code', () => insert('LocalScript'), ''], ['ScreenGui', 'monitor', () => insert('ScreenGui'), ''], '-', ['Any object…', 'plus-square', () => insertObjectMenu(Q('[data-menu="Create"]'), one() || W().S.Workspace), '']],
     Model: () => [['Select', 'mouse-pointer-2', () => runTool('select'), 'Ctrl+1', ed.tool === 'select'], ['Move', 'move', () => runTool('move'), 'Ctrl+2', ed.tool === 'move'], ['Scale', 'scaling', () => runTool('scale'), 'Ctrl+3', ed.tool === 'scale'], ['Rotate', 'rotate-3d', () => runTool('rotate'), 'Ctrl+4', ed.tool === 'rotate'], '-',
+      'Mesh (Blender-style)', ['Add mesh…', 'plus', () => MDL.tool('addmenu', Q('[data-menu="Model"]')), ''], ['Edit mesh', 'pen-tool', () => { MDL.tool('edit'); syncRibbon(); }, 'Tab', MDL.active], ['Turn into mesh', 'shapes', () => MDL.tool('convert'), ''], ['Union', 'squares-unite', () => MDL.booleanOp('union'), ''], ['Subtract', 'squares-subtract', () => MDL.booleanOp('subtract'), ''], ['Intersect', 'squares-intersect', () => MDL.booleanOp('intersect'), ''], ['Modifiers…', 'sliders-horizontal', () => MDL.modsDialog(), ''], '-',
       ['Color…', 'palette', () => colorPopover(Q('[data-menu="Model"]')), ''], ['Material…', 'layers', () => runTool('material', Q('[data-menu="Model"]')), ''], ['Anchor / unanchor', 'anchor', () => runTool('anchor'), ''], '-', ['Snap settings', 'magnet', () => { rtab = 'model'; renderRibbon(); }, '']],
     Animation: () => [['Insert R15 dummy', 'person-standing', () => addDummy('R15'), ''], ['Insert R6 dummy', 'person-standing', () => addDummy('R6'), ''], ['Animation Editor', 'clapperboard', () => openAnimEditor(), ''], ['Animation object', 'film', () => insert('Animation'), ''], '-',
       ['Use selection as StarterCharacter', 'user-cog', () => setStarterCharacter(), ''], ['Body type…', 'users', () => runTool('bodytype', Q('[data-menu="Animation"]')), '']],
@@ -5096,6 +5180,7 @@ end)</pre></details></div>`,
   // ---------------- play test ----------------
   const memStore = new Map();
   async function startTest() {
+    if (MDL && MDL.active) MDL.exit();
     closeAnimEditor();
     if (testing) return;
     const look = await myLook();
@@ -5232,6 +5317,7 @@ end)</pre></details></div>`,
     if (e.key === 'F5') { e.preventDefault(); if (e.shiftKey) stopTest(); else startTest(); return; }
     if (e.key === 'F6') { e.preventDefault(); pauseTest(); return; }
     if (testing || typing() || active) { if (e.key === 'Escape' && menuEl) closeMenu(); return; }
+    if (e.key === 'Tab' && !ctrl && !e.altKey && MDL && !MDL.active) { e.preventDefault(); MDL.enter(); syncRibbon(); return; }
     if (ctrl && k === 'z') { e.preventDefault(); e.shiftKey ? redo() : undo(); }
     else if (ctrl && k === 'y') { e.preventDefault(); redo(); }
     else if (ctrl && k === 'd') { e.preventDefault(); ed.duplicate(); }
@@ -7047,6 +7133,821 @@ function pageDownload() {
     </div>${isAndroid ? `<p class="small muted" style="margin-top:14px">${ic('info')} You are on Android: the Android download is the one for you.</p>` : ''}`);
   icons();
 }
+// ===================================================================
+// NEMZZ STUDIO MODELER — Blender-style mesh modeling for MeshParts
+//  Object tools: add mesh, convert part to mesh, booleans, modifiers, smooth shading, OBJ import/export
+//  Edit mode (Tab): vertex / edge / face select, G/S/R with X/Y/Z + numbers, extrude, inset,
+//  loop cut, subdivide, merge, fill, delete, duplicate, smooth, flip, proportional editing, x-ray, undo
+// ===================================================================
+const MDL_CSS = `
+.mdl-bar{position:absolute;left:8px;top:8px;right:8px;z-index:7;display:flex;flex-wrap:wrap;gap:4px;align-items:center;pointer-events:none}
+.mdl-bar>*{pointer-events:auto}
+.mdl-grp{display:flex;gap:2px;background:rgba(18,19,26,.92);border:1px solid #3a3b4a;border-radius:10px;padding:3px}
+.mdl-grp button{border:0;background:transparent;color:#d9dae6;font-size:12px;font-weight:600;padding:5px 9px;border-radius:7px;cursor:pointer;display:flex;align-items:center;gap:5px;white-space:nowrap}
+.mdl-grp button:hover{background:#2e2f3c}.mdl-grp button.on{background:var(--sx-a);color:#fff}
+.mdl-grp button svg{width:14px;height:14px}.mdl-grp button .k{opacity:.55;font-size:10.5px;font-weight:700}
+.mdl-grp button.done{background:#2b8a4b;color:#fff}.mdl-grp button.done:hover{background:#33a058}
+.mdl-hint{position:absolute;left:8px;bottom:8px;z-index:7;background:rgba(18,19,26,.92);border:1px solid #3a3b4a;border-radius:10px;padding:7px 11px;font-size:12px;color:#d9dae6;max-width:calc(100% - 16px);pointer-events:none;line-height:1.5}
+.mdl-hint b{color:#fff}.mdl-hint .ax{color:#ffcf5a;font-weight:800}
+.mdl-box{position:absolute;z-index:8;border:1px dashed #fff;background:rgba(168,123,255,.12);pointer-events:none}
+.mdl-mods{display:flex;flex-direction:column;gap:10px}
+.mdl-mod{border:1px solid var(--line,#33343f);border-radius:12px;padding:10px 12px;display:flex;flex-direction:column;gap:8px}
+.mdl-mod .hd{display:flex;align-items:center;gap:8px;font-weight:700}.mdl-mod .hd .sp{flex:1}
+.mdl-mod .row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.mdl-mod .row label{font-size:12px;color:var(--muted,#9a9bb0);display:flex;gap:6px;align-items:center}
+.mdl-mod input[type=number]{width:76px}
+`;
+
+function createModeler(ctx) {
+  const { ed, root, Q, T, addLog, W } = ctx;
+  const MESH = NZE.mesh; const { V3, M3 } = T; const VM = MESH.vec;
+  if (!document.getElementById('mdlCss')) { const st = document.createElement('style'); st.id = 'mdlCss'; st.textContent = MDL_CSS; document.head.appendChild(st); }
+  const stage = Q('#sxStage'); const vp = Q('#sxViewport');
+  const toV = (a) => new V3(a[0], a[1], a[2]); const toA = (v) => [v.x, v.y, v.z];
+  const isMesh = (i) => i && i.ClassName === 'MeshPart';
+  const parts = () => [...ed.sel].filter((i) => NZE.isPart(i));
+  const dirty = () => { ed.dirty = true; if (ctx.onDirty) ctx.onDirty(); };
+
+  // ---------------- MeshPart helpers ----------------
+  function meshOf(part) { // editable copy, in studs, with s == the part's current Size
+    let m = MESH.parse(part.p.MeshData); m = m ? MESH.clone(m) : MESH.prim.cube(part.p.Size.x, part.p.Size.y, part.p.Size.z);
+    if (!m.f.length) { m = MESH.prim.cube(part.p.Size.x, part.p.Size.y, part.p.Size.z); }
+    const S = toA(part.p.Size); const k = S.map((x, i) => x / (m.s[i] || 1));
+    if (k.some((x) => Math.abs(x - 1) > 1e-6)) { m.v = m.v.map((p) => [p[0] * k[0], p[1] * k[1], p[2] * k[2]]); m.o = m.o.map((x, i) => x * k[i]); }
+    m.s = S.slice(); return m;
+  }
+  // recentre the mesh on its (modified) bounding box and fit the part's Size to it
+  function fitPart(part, m) {
+    const e = MESH.evaluate(m); if (!e.v.length) return;
+    const b = MESH.bbox(e.v); const c = b.c;
+    m.v = m.v.map((p) => VM.sub(p, c)); m.o = VM.sub(m.o, c);
+    const R = NZE.partRot(part); part.setRaw('Position', part.p.Position.add(M3.apply(R, toV(c))));
+    m.s = b.e.map((x) => Math.max(0.05, x)); part.setRaw('Size', toV(m.s)); part.setRaw('MeshData', MESH.stringify(m));
+  }
+  function newMeshPart(m, opt = {}) {
+    const parent = opt.parent || W().S.Workspace;
+    const b = MESH.bbox(MESH.evaluate(m).v); const size = new V3(Math.max(0.05, b.e[0]), Math.max(0.05, b.e[1]), Math.max(0.05, b.e[2]));
+    const i = ed.insert('MeshPart', parent, { name: opt.name || 'Mesh' }); if (!i) return null;
+    i.setRaw('Anchored', true); i.setRaw('TopSurface', 'Smooth');
+    for (const k of ['Color', 'Material', 'Transparency', 'Anchored', 'CanCollide', 'Reflectance', 'CastShadow']) if (opt.from && k in opt.from.p) i.setRaw(k, opt.from.p[k]);
+    if (opt.color) i.setRaw('Color', opt.color);
+    i.setRaw('Size', size); m.s = toA(size);
+    i.setRaw('Position', opt.pos || ed.insertPoint(size)); if (opt.orient) i.setRaw('Orientation', opt.orient);
+    fitPart(i, m);
+    return i;
+  }
+  // a part (any shape, any MeshPart) as a world-space mesh {v, f}
+  function worldMesh(p) {
+    let v, f;
+    if (isMesh(p) && MESH.parse(p.p.MeshData)) { const m = MESH.parse(p.p.MeshData); const e = MESH.evaluate(m, p.p.MeshData); const S = toA(p.p.Size); v = e.v.map((q) => [q[0] / m.s[0] * S[0], q[1] / m.s[1] * S[1], q[2] / m.s[2] * S[2]]); f = e.f; }
+    else { const m = MESH.fromPart(p.ClassName === 'Part' ? p.p.Shape : 'Block', p.p.Size); v = m.v; f = m.f; }
+    const R = NZE.partRot(p); const P = p.p.Position;
+    return { v: v.map((q) => toA(M3.apply(R, toV(q)).add(P))), f: f.map((x) => x.slice()) };
+  }
+
+  // ---------------- object-mode tools ----------------
+  const PRIMS = {
+    cube: ['Cube', () => MESH.prim.cube(4, 4, 4)], sphere: ['Sphere', () => MESH.prim.sphere(2, 20, 12)], cylinder: ['Cylinder', () => MESH.prim.cylinder(2, 4, 20)],
+    cone: ['Cone', () => MESH.prim.cone(2, 4, 20)], torus: ['Torus', () => MESH.prim.torus(3, 1, 28, 12)], plane: ['Plane', () => MESH.prim.plane(8, 8)],
+    grid: ['Grid', () => MESH.prim.grid(12, 12, 8)], circle: ['Circle', () => MESH.prim.circle(3, 24)],
+  };
+  function addPrim(k) {
+    const [name, mk] = PRIMS[k]; const m = mk(); if (k === 'sphere' || k === 'torus') m.sm = 1;
+    const i = newMeshPart(m, { name, color: new T.C3(0.62, 0.64, 0.7) }); if (!i) return;
+    ed.select([i]); ctx.refresh(); addLog('ok', `Added a ${name} mesh. Press Tab to edit its vertices, edges and faces.`);
+    return i;
+  }
+  function convertToMesh(list, quiet) {
+    const src = (list || parts()).filter((p) => !isMesh(p) && p.ClassName === 'Part');
+    if (!src.length) { if (!quiet) ctx.toast('Select one or more parts (blocks, balls, cylinders, wedges) to turn into meshes.', 'err'); return []; }
+    const out = [];
+    for (const p of src) {
+      const m = MESH.fromPart(p.p.Shape, p.p.Size); if (p.p.Shape === 'Ball' || p.p.Shape === 'Cylinder') m.sm = p.p.Shape === 'Ball' ? 1 : 0;
+      const i = newMeshPart(m, { name: p.Name, from: p, parent: p.parent, pos: p.p.Position, orient: p.p.Orientation });
+      if (i) { for (const c of [...p.children]) c.setParent(i); p.destroy(); out.push(i); }
+    }
+    ed.select(out); ctx.refresh(); if (!quiet) addLog('ok', `Turned ${out.length} part${out.length > 1 ? 's' : ''} into editable mesh${out.length > 1 ? 'es' : ''}. Press Tab to edit.`);
+    return out;
+  }
+  function booleanOp(op) {
+    const list = parts(); if (list.length < 2) return ctx.toast(op === 'subtract' ? 'Select the main part first, then Shift-click the part(s) to cut away.' : 'Select 2 or more parts or meshes first (Shift-click to add).', 'err');
+    let res; try { res = worldMesh(list[0]); for (const p of list.slice(1)) res = MESH.boolean(op, res, worldMesh(p)); } catch (e) { return ctx.toast(e.message || 'That did not work.', 'err'); }
+    if (!res.f.length) return ctx.toast(op === 'intersect' ? 'These parts do not overlap, so nothing is left.' : 'Nothing is left after that.', 'err');
+    const m = MESH.empty(); m.v = res.v; m.f = res.f; const b = MESH.bbox(m.v); m.v = m.v.map((p) => VM.sub(p, b.c));
+    const first = list[0];
+    const i = newMeshPart(m, { name: { union: 'Union', subtract: 'Cut', intersect: 'Intersection' }[op], from: first, parent: first.parent, pos: toV(b.c), orient: new V3(0, 0, 0) });
+    if (!i) return; for (const p of list) p.destroy();
+    ed.select([i]); ctx.refresh(); addLog('ok', `${{ union: 'Joined', subtract: 'Cut', intersect: 'Kept the overlap of' }[op]} ${list.length} objects → ${m.f.length} faces.`);
+  }
+  function setSmooth(on) {
+    const list = parts().filter(isMesh); if (!list.length) return ctx.toast('Select a mesh first.', 'err');
+    ed.checkpoint(); for (const p of list) { const m = meshOf(p); m.sm = on ? 1 : 0; fitPart(p, m); } ctx.refresh(); addLog('ok', on ? 'Shade smooth: the surface looks rounded.' : 'Shade flat: every face is sharp.');
+  }
+  function applyMods(p) { const m = meshOf(p); const e = MESH.evaluate(m); m.v = e.v.map((x) => x.slice()); m.f = e.f.map((x) => x.slice()); m.mods = []; MESH.mergeByDistance(m, 0.0005); fitPart(p, m); }
+  function addMod(type) {
+    const list = parts().filter(isMesh).concat(convertToMesh(parts().filter((p) => !isMesh(p)), true));
+    if (!list.length) return ctx.toast('Select a mesh (or a part) first.', 'err');
+    ed.checkpoint();
+    for (const p of list) {
+      const m = meshOf(p); if (m.mods.length >= 8) continue;
+      const d = type === 'mirror' ? { type, axis: 0, merge: true, on: true } : type === 'array' ? { type, count: 3, off: [Math.round((m.s[0] + 1) * 100) / 100, 0, 0], on: true } : { type, levels: 1, on: true };
+      if (type === 'mirror') m.o = [MESH.bbox(m.v).max[0], 0, 0]; // mirror across the right side so the copy sits next to it
+      m.mods.push(d); fitPart(p, m);
+    }
+    ed.select(list); ctx.refresh();
+    addLog('ok', { mirror: 'Added a Mirror modifier: edit one side and the other side copies it.', array: 'Added an Array modifier: the mesh is repeated in a row.', subsurf: 'Added a Subdivision modifier: the mesh is smoothed and rounded.' }[type]);
+    modsDialog();
+  }
+  function modsDialog() {
+    const p = parts().find(isMesh); if (!p) return ctx.toast('Select a mesh first.', 'err');
+    const AX = ['X', 'Y', 'Z'];
+    const body = () => { const m = MESH.parse(p.p.MeshData) || MESH.empty(); return `<div class="mdl-mods">${m.mods.length ? m.mods.map((d, i) => `<div class="mdl-mod" data-i="${i}">
+        <div class="hd">${ic({ mirror: 'flip-horizontal-2', array: 'copy', subsurf: 'circle-dot' }[d.type])}${{ mirror: 'Mirror', array: 'Array', subsurf: 'Subdivision surface' }[d.type]}<span class="sp"></span>
+          <label class="small"><input type="checkbox" data-k="on" ${d.on !== false ? 'checked' : ''}> Show</label>
+          <button class="btn sm" data-act="up" title="Move up" ${i ? '' : 'disabled'}>${ic('arrow-up')}</button><button class="btn sm" data-act="apply" title="Make it part of the mesh">Apply</button><button class="btn sm ghost" data-act="del" title="Remove">${ic('trash-2')}</button></div>
+        ${d.type === 'mirror' ? `<div class="row"><label>Axis <select class="input" data-k="axis">${AX.map((a, k) => `<option value="${k}" ${d.axis === k ? 'selected' : ''}>${a}</option>`).join('')}</select></label><label><input type="checkbox" data-k="merge" ${d.merge ? 'checked' : ''}> Join the middle</label><label>Mirror line at <input class="input" type="number" step="0.1" data-k="center" value="${(+m.o[d.axis]).toFixed(2)}"> studs</label></div>` : ''}
+        ${d.type === 'array' ? `<div class="row"><label>Copies <input class="input" type="number" min="1" max="50" data-k="count" value="${d.count}"></label><label>Gap X <input class="input" type="number" step="0.5" data-k="off0" value="${d.off[0]}"></label><label>Y <input class="input" type="number" step="0.5" data-k="off1" value="${d.off[1]}"></label><label>Z <input class="input" type="number" step="0.5" data-k="off2" value="${d.off[2]}"></label></div>` : ''}
+        ${d.type === 'subsurf' ? `<div class="row"><label>Smoothness <select class="input" data-k="levels">${[1, 2, 3].map((l) => `<option value="${l}" ${d.levels === l ? 'selected' : ''}>${l}</option>`).join('')}</select></label><span class="tiny muted">Each level makes 4× more faces.</span></div>` : ''}
+      </div>`).join('') : '<p class="muted small">No modifiers yet. Modifiers change the mesh without destroying it: you can switch them off, change them or remove them later.</p>'}
+      <div class="row" style="display:flex;gap:6px;flex-wrap:wrap"><button class="btn sm" data-add="mirror">${ic('flip-horizontal-2')}Mirror</button><button class="btn sm" data-add="array">${ic('copy')}Array</button><button class="btn sm" data-add="subsurf">${ic('circle-dot')}Subdivision</button></div></div>`; };
+    openModal({ title: `Modifiers · ${p.Name}`, size: 'lg', body: body(), foot: `<button class="btn primary" data-close>Done</button>`,
+      onMount(mo) {
+        const box = mo.querySelector('.modal-body') || mo;
+        const redraw = () => { box.innerHTML = body(); icons(); };
+        const change = (fn) => { ed.checkpoint(); const m = meshOf(p); fn(m); fitPart(p, m); ctx.refresh(); };
+        box.addEventListener('change', (e) => {
+          const el = e.target; const card = el.closest('[data-i]'); if (!card) return; const i = +card.dataset.i; const k = el.dataset.k;
+          change((m) => { const d = m.mods[i]; if (!d) return;
+            if (k === 'on') d.on = el.checked; else if (k === 'merge') d.merge = el.checked; else if (k === 'axis') d.axis = +el.value; else if (k === 'levels') d.levels = +el.value;
+            else if (k === 'count') d.count = Math.max(1, Math.min(50, Math.round(+el.value) || 1)); else if (k && k.startsWith('off')) d.off[+k.slice(3)] = +el.value || 0;
+            else if (k === 'center') m.o[d.axis] = +el.value || 0; });
+          if (k === 'axis') redraw();
+        });
+        box.addEventListener('click', (e) => {
+          const add = e.target.closest('[data-add]'); if (add) { change((m) => { const t = add.dataset.add; if (m.mods.length >= 8) return; m.mods.push(t === 'mirror' ? { type: t, axis: 0, merge: true, on: true } : t === 'array' ? { type: t, count: 3, off: [Math.round((m.s[0] + 1) * 100) / 100, 0, 0], on: true } : { type: t, levels: 1, on: true }); if (t === 'mirror') m.o[0] = MESH.bbox(m.v).max[0]; }); redraw(); return; }
+          const b = e.target.closest('[data-act]'); if (!b) return; const i = +b.closest('[data-i]').dataset.i;
+          if (b.dataset.act === 'del') change((m) => m.mods.splice(i, 1));
+          else if (b.dataset.act === 'up') change((m) => { const [d] = m.mods.splice(i, 1); m.mods.splice(i - 1, 0, d); });
+          else if (b.dataset.act === 'apply') { ed.checkpoint(); const m = meshOf(p); const keep = m.mods.slice(i + 1); m.mods = m.mods.slice(0, i + 1); const e2 = MESH.evaluate(m); m.v = e2.v.map((x) => x.slice()); m.f = e2.f.map((x) => x.slice()); m.mods = keep; MESH.mergeByDistance(m, 0.0005); fitPart(p, m); ctx.refresh(); addLog('ok', 'Applied the modifier: it is now part of the mesh.'); }
+          redraw();
+        });
+      } });
+    icons();
+  }
+  function exportOBJ() {
+    const list = parts(); const use = list.length ? list : W().S.Workspace.descendants().filter((i) => NZE.isPart(i) && i.Name !== 'Baseplate');
+    if (!use.length) return ctx.toast('There is nothing to export yet.', 'err');
+    const objs = use.map((p) => Object.assign({ name: p.Name }, worldMesh(p)));
+    const text = MESH.toOBJ(objs); const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], { type: 'text/plain' }));
+    a.download = ((list.length === 1 ? list[0].Name : Q('#sxTitle').value.trim()) || 'model').replace(/[^\w -]+/g, '').trim().replace(/ +/g, '-') + '.obj';
+    document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+    addLog('ok', `Exported ${use.length} object${use.length > 1 ? 's' : ''} as an .obj file (opens in Blender and most 3D apps).`);
+  }
+  function importOBJ() {
+    const inp = document.createElement('input'); inp.type = 'file'; inp.accept = '.obj,text/plain';
+    inp.onchange = async () => {
+      const f = inp.files && inp.files[0]; if (!f) return; if (f.size > 8 * 1024 * 1024) return ctx.toast('That file is bigger than 8 MB. Try a simpler model.', 'err');
+      let m; try { m = MESH.fromOBJ(await f.text()); } catch (e) { return ctx.toast(e.message, 'err'); }
+      const b = MESH.bbox(m.v); const big = Math.max(...b.e); let k = 1; if (big > 200) k = 40 / big; else if (big < 0.5) k = 4 / Math.max(big, 1e-6);
+      m.v = m.v.map((p) => VM.scl(VM.sub(p, b.c), k)); MESH.orient(m);
+      const i = newMeshPart(m, { name: f.name.replace(/\.obj$/i, '').slice(0, 40) || 'Imported', color: new T.C3(0.7, 0.72, 0.78) });
+      if (i) { ed.select([i]); ctx.refresh(); addLog('ok', `Imported “${f.name}”: ${m.v.length} vertices, ${m.f.length} faces${k !== 1 ? ` (resized ×${k.toFixed(2)} to fit)` : ''}.`); }
+    };
+    inp.click();
+  }
+
+  // ================= EDIT MODE =================
+  let ME = null; let mouse = [0, 0]; let rmb = false;
+  const bar = document.createElement('div'); bar.className = 'mdl-bar'; bar.hidden = true;
+  const hint = document.createElement('div'); hint.className = 'mdl-hint'; hint.hidden = true;
+  const boxEl = document.createElement('div'); boxEl.className = 'mdl-box'; boxEl.hidden = true;
+  stage.append(bar, hint, boxEl);
+
+  const cxy = (e) => { const r = vp.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
+  const R = () => NZE.partRot(ME.part); const PO = () => ME.part.p.Position;
+  const toWorld = (p) => M3.apply(R(), toV(p)).add(PO());
+  const toLocal = (w) => toA(M3.apply(M3.T(R()), w.sub(PO())));
+  const proj = (w) => ed.project(w);
+  function snapshotSel() { return { mode: ME.mode, v: [...ME.selV], e: [...ME.selE], f: [...ME.selF] }; }
+  function pushHist() { ME.hist.push({ m: MESH.stringify(ME.m), sel: snapshotSel() }); if (ME.hist.length > 80) ME.hist.shift(); ME.fut = []; }
+  function restore(h) { const m = MESH.parse(h.m); ME.m = MESH.clone(m); ME.m.s = toA(ME.part.p.Size); ME.mode = h.sel.mode; ME.selV = new Set(h.sel.v); ME.selE = new Set(h.sel.e); ME.selF = new Set(h.sel.f); commit(); }
+  function undoLocal() { if (!ME.hist.length) return ctx.toast('Nothing more to undo in Edit mode.', 'info'); ME.fut.push({ m: MESH.stringify(ME.m), sel: snapshotSel() }); restore(ME.hist.pop()); }
+  function redoLocal() { if (!ME.fut.length) return; ME.hist.push({ m: MESH.stringify(ME.m), sel: snapshotSel() }); restore(ME.fut.pop()); }
+  function commit() { ME.part.setRaw('MeshData', MESH.stringify(ME.m)); ME.ver++; ME.wv = null; ME.E = null; dirty(); renderBar(); }
+  function worldVerts() { if (!ME.wv) ME.wv = ME.m.v.map(toWorld); return ME.wv; }
+  function edgeMap() { if (!ME.E) ME.E = MESH.edges(ME.m); return ME.E; }
+
+  // ----- selection -----
+  function selVerts() {
+    if (ME.mode === 'vert') return new Set(ME.selV);
+    const s = new Set();
+    if (ME.mode === 'edge') for (const k of ME.selE) { const [a, b] = k.split('_').map(Number); s.add(a); s.add(b); }
+    else for (const fi of ME.selF) for (const i of ME.m.f[fi] || []) s.add(i);
+    return s;
+  }
+  function selFaces() {
+    if (ME.mode === 'face') return new Set([...ME.selF].filter((fi) => fi < ME.m.f.length));
+    const v = selVerts(); const out = new Set(); ME.m.f.forEach((f, fi) => { if (f.every((i) => v.has(i))) out.add(fi); }); return out;
+  }
+  function selEdges() {
+    if (ME.mode === 'edge') return new Set(ME.selE);
+    const v = selVerts(); const out = new Set(); for (const [k, e] of edgeMap()) if (v.has(e.a) && v.has(e.b)) out.add(k); return out;
+  }
+  function setMode(mode) { // keep the selection when switching, like Blender
+    if (!ME || ME.mode === mode) return;
+    const v = selVerts(); const f = selFaces(); const e = selEdges();
+    ME.mode = mode; ME.selV = mode === 'vert' ? v : new Set(); ME.selE = mode === 'edge' ? e : new Set(); ME.selF = mode === 'face' ? f : new Set();
+    renderBar();
+  }
+  function selectAll(on) { const m = ME.m; ME.selV = new Set(); ME.selE = new Set(); ME.selF = new Set(); if (on) { if (ME.mode === 'vert') m.v.forEach((_, i) => ME.selV.add(i)); else if (ME.mode === 'edge') for (const k of edgeMap().keys()) ME.selE.add(k); else m.f.forEach((_, i) => ME.selF.add(i)); } renderBar(); }
+  function anySel() { return ME.selV.size + ME.selE.size + ME.selF.size > 0; }
+  function invertSel() { const m = ME.m; if (ME.mode === 'vert') ME.selV = new Set(m.v.map((_, i) => i).filter((i) => !ME.selV.has(i))); else if (ME.mode === 'edge') ME.selE = new Set([...edgeMap().keys()].filter((k) => !ME.selE.has(k))); else ME.selF = new Set(m.f.map((_, i) => i).filter((i) => !ME.selF.has(i))); renderBar(); }
+  function selectLinked() {
+    const start = selVerts(); if (!start.size) return ctx.toast('Select something first, then Ctrl+L selects everything connected to it.', 'info');
+    const nb = ME.m.v.map(() => []); for (const e of edgeMap().values()) { nb[e.a].push(e.b); nb[e.b].push(e.a); }
+    const seen = new Set(start); const q = [...start]; while (q.length) { const i = q.pop(); for (const j of nb[i]) if (!seen.has(j)) { seen.add(j); q.push(j); } }
+    ME.selV = ME.mode === 'vert' ? seen : new Set(); if (ME.mode === 'edge') ME.selE = new Set([...edgeMap()].filter(([, e]) => seen.has(e.a)).map(([k]) => k)); if (ME.mode === 'face') ME.selF = new Set(ME.m.f.map((f, i) => (seen.has(f[0]) ? i : -1)).filter((i) => i >= 0)); renderBar();
+  }
+  // visibility test (is a world point hidden behind the mesh itself?)
+  function visible(w) {
+    if (ME.xray) return true; const cp = ed.cam.pos; const d = w.sub(cp); const L = d.len(); if (L < 1e-6) return true;
+    const h = MESH.rayHit(cp, d.scale(1 / L), PO(), R(), ME.part.p.Size, ME.part.p.MeshData);
+    return !h || h.t >= L - Math.max(0.02, L * 0.004);
+  }
+  function pickVert(x, y) { const wv = worldVerts(); let best = -1, bd = 14; wv.forEach((w, i) => { const p = proj(w); if (!p || p.z <= 0) return; const d = Math.hypot(p.x - x, p.y - y); if (d < bd && visible(w)) { bd = d; best = i; } }); return best; }
+  function segDist(x, y, a, b) { const dx = b.x - a.x, dy = b.y - a.y; const L = dx * dx + dy * dy || 1; const t = Math.max(0, Math.min(1, ((x - a.x) * dx + (y - a.y) * dy) / L)); return [Math.hypot(a.x + dx * t - x, a.y + dy * t - y), t]; }
+  function pickEdge(x, y, all) { const wv = worldVerts(); let best = null, bd = 10; for (const [k, e] of edgeMap()) { const a = proj(wv[e.a]), b = proj(wv[e.b]); if (!a || !b || a.z <= 0 || b.z <= 0) continue; const [d, t] = segDist(x, y, a, b); if (d < bd && (all || visible(wv[e.a].scale(1 - t).add(wv[e.b].scale(t))))) { bd = d; best = { k, e, t }; } } return best; }
+  function pickFace(x, y) { const r = ed.ray(x, y); if (!r) return -1; const wv = worldVerts(); const O = toA(r.o), D = toA(r.d); let best = -1, bt = Infinity; ME.m.f.forEach((f, fi) => { for (let i = 1; i + 1 < f.length; i++) { const t = MESH.rayTri(O, D, toA(wv[f[0]]), toA(wv[f[i]]), toA(wv[f[i + 1]])); if (t !== null && t > 0 && t < bt) { bt = t; best = fi; } } }); return best; }
+  function clickSelect(x, y, add) {
+    let hit = null;
+    if (ME.mode === 'vert') { const i = pickVert(x, y); if (i >= 0) hit = ['V', i]; }
+    else if (ME.mode === 'edge') { const e = pickEdge(x, y); if (e) hit = ['E', e.k]; }
+    else { const f = pickFace(x, y); if (f >= 0) hit = ['F', f]; }
+    const set = ME.mode === 'vert' ? ME.selV : ME.mode === 'edge' ? ME.selE : ME.selF;
+    if (!hit) { if (!add) set.clear(); renderBar(); return; }
+    if (add) { if (set.has(hit[1])) set.delete(hit[1]); else set.add(hit[1]); } else { set.clear(); set.add(hit[1]); }
+    renderBar();
+  }
+  function boxSelect(x0, y0, x1, y1, add) {
+    const [ax, bx] = [Math.min(x0, x1), Math.max(x0, x1)], [ay, by] = [Math.min(y0, y1), Math.max(y0, y1)];
+    const inside = (w) => { const p = proj(w); return p && p.z > 0 && p.x >= ax && p.x <= bx && p.y >= ay && p.y <= by && visible(w); };
+    const wv = worldVerts(); if (!add) { ME.selV.clear(); ME.selE.clear(); ME.selF.clear(); }
+    if (ME.mode === 'vert') wv.forEach((w, i) => { if (inside(w)) ME.selV.add(i); });
+    else if (ME.mode === 'edge') { const vin = wv.map(inside); for (const [k, e] of edgeMap()) if (vin[e.a] && vin[e.b]) ME.selE.add(k); }
+    else ME.m.f.forEach((f, fi) => { let c = new V3(0, 0, 0); for (const i of f) c = c.add(wv[i]); if (inside(c.scale(1 / f.length))) ME.selF.add(fi); });
+    renderBar();
+  }
+
+  // ----- topology helpers -----
+  function afterTopology(selFn) { // compact unused vertices and keep a valid selection
+    MESH.cleanFaces(ME.m); const map = MESH.compact(ME.m);
+    const mv = (i) => (map[i] >= 0 ? map[i] : -1);
+    ME.selV = new Set([...ME.selV].map(mv).filter((i) => i >= 0));
+    ME.selE = new Set([...ME.selE].map((k) => { const [a, b] = k.split('_').map(Number); const A = mv(a), B = mv(b); return A >= 0 && B >= 0 ? MESH.ekey(A, B) : null; }).filter(Boolean));
+    ME.selF = new Set([...ME.selF].filter((fi) => fi < ME.m.f.length));
+    ME.E = null; if (selFn) selFn(map); commit();
+  }
+  // insert extra points along split edges into a face, keeping its winding
+  function insertPts(f, pts) { const out = []; for (let i = 0; i < f.length; i++) { const a = f[i], b = f[(i + 1) % f.length]; out.push(a); const k = MESH.ekey(a, b); const P = pts.get(k); if (P) out.push(...(a < b ? P : P.slice().reverse())); } return out; }
+  function newPoint(p) { ME.m.v.push(p); return ME.m.v.length - 1; }
+
+  // ----- operations -----
+  function needSel(msg) { if (!anySel()) { ctx.toast(msg || 'Select something first: click a point, edge or face (Shift-click for more, drag a box, or press A for all).', 'info'); return true; } return false; }
+  function opExtrude() {
+    if (needSel()) return; const m = ME.m; const E = edgeMap(); const F = selFaces();
+    if (F.size) {
+      pushHist();
+      const rv = new Set(); for (const fi of F) for (const v of m.f[fi]) rv.add(v);
+      const dup = new Map(); for (const v of rv) dup.set(v, newPoint(m.v[v].slice()));
+      const side = [];
+      for (const fi of F) { const f = m.f[fi]; for (let i = 0; i < f.length; i++) { const a = f[i], b = f[(i + 1) % f.length]; const e = E.get(MESH.ekey(a, b)); if (e.faces.filter((x) => F.has(x)).length === 1) side.push([a, b, dup.get(b), dup.get(a)]); } }
+      let n = new V3(0, 0, 0); for (const fi of F) { m.f[fi] = m.f[fi].map((v) => dup.get(v)); n = n.add(toV(MESH.faceNormal(m.v, m.f[fi]))); }
+      m.f.push(...side);
+      ME.mode = 'face'; ME.selF = new Set(F); ME.selV.clear(); ME.selE.clear(); afterTopology();
+      const axis = n.len() > 1e-9 ? M3.apply(R(), n.unit()) : new V3(0, 1, 0);
+      startModal('grab', { axis, label: 'Extrude', noHist: true }); return;
+    }
+    // border edges (edge or vertex mode)
+    const es = [...selEdges()].map((k) => E.get(k)).filter((e) => e && e.faces.length === 1);
+    if (!es.length) return ctx.toast('To extrude, select faces, or edges on an open border (like the edge of a plane).', 'info');
+    pushHist();
+    const dup = new Map(); const nd = (v) => { if (!dup.has(v)) dup.set(v, newPoint(m.v[v].slice())); return dup.get(v); };
+    const newE = [];
+    for (const e of es) { const f = m.f[e.faces[0]]; let a = e.a, b = e.b; for (let i = 0; i < f.length; i++) if (f[i] === e.b && f[(i + 1) % f.length] === e.a) { a = e.b; b = e.a; } m.f.push([b, a, nd(a), nd(b)]); newE.push([nd(a), nd(b)]); }
+    ME.mode = 'edge'; ME.selE = new Set(newE.map(([a, b]) => MESH.ekey(a, b))); ME.selV.clear(); ME.selF.clear(); afterTopology();
+    startModal('grab', { label: 'Extrude', noHist: true });
+  }
+  function opInset() {
+    const F = selFaces(); if (!F.size) return ctx.toast('Inset works on faces: switch to Face mode (3) and select faces first.', 'info');
+    pushHist(); const m = ME.m; const moves = [];
+    for (const fi of F) {
+      const f = m.f[fi]; const c = MESH.faceCenter(m.v, f); const nv = f.map((v) => { const i = newPoint(m.v[v].slice()); moves.push({ i, from: m.v[v].slice(), to: c }); return i; });
+      for (let i = 0; i < f.length; i++) { const j = (i + 1) % f.length; m.f.push([f[i], f[j], nv[j], nv[i]]); }
+      m.f[fi] = nv;
+    }
+    ME.mode = 'face'; ME.selF = new Set(F); afterTopology((map) => { for (const mv of moves) mv.i = map[mv.i]; }); startModal('inset', { moves, noHist: true });
+  }
+  function ringOf(a, b) { // walk a ring of quads across opposite edges, starting at edge a-b
+    const m = ME.m; const E = edgeMap(); const faces = []; const seen = new Set();
+    for (let pass = 0; pass < 2; pass++) {
+      let ea = a, eb = b;
+      for (let guard = 0; guard < 10000; guard++) {
+        const e = E.get(MESH.ekey(ea, eb)); if (!e) break; const next = e.faces.find((fi) => !seen.has(fi)); if (next === undefined) break;
+        const f = m.f[next]; if (f.length !== 4) break; seen.add(next);
+        const k = f.findIndex((v, i) => (v === ea && f[(i + 1) % 4] === eb) || (v === eb && f[(i + 1) % 4] === ea));
+        const q = [f[k], f[(k + 1) % 4], f[(k + 2) % 4], f[(k + 3) % 4]]; faces.push({ fi: next, q });
+        ea = q[2]; eb = q[3];
+      }
+    }
+    return faces;
+  }
+  function opLoopCut(ring, cuts) {
+    if (!ring.length) return;
+    pushHist(); const m = ME.m; const pts = new Map();
+    const cutEdge = (u, v) => { const k = MESH.ekey(u, v); if (pts.has(k)) return; const A = m.v[Math.min(u, v)], B = m.v[Math.max(u, v)]; const P = []; for (let j = 1; j <= cuts; j++) P.push(newPoint(VM.lerp(A, B, j / (cuts + 1)))); pts.set(k, P); };
+    const along = (u, v) => { const P = pts.get(MESH.ekey(u, v)); return [u, ...(u < v ? P : P.slice().reverse()), v]; };
+    for (const r of ring) { cutEdge(r.q[0], r.q[1]); cutEdge(r.q[3], r.q[2]); }
+    const ringSet = new Set(ring.map((r) => r.fi)); const out = []; const loopEdges = [];
+    m.f.forEach((f, fi) => { if (!ringSet.has(fi)) out.push(insertPts(f, pts)); });
+    for (const r of ring) {
+      const A = along(r.q[0], r.q[1]), B = along(r.q[3], r.q[2]);
+      for (let j = 0; j <= cuts; j++) out.push([A[j], A[j + 1], B[j + 1], B[j]]);
+      for (let j = 1; j <= cuts; j++) loopEdges.push(MESH.ekey(A[j], B[j]));
+    }
+    m.f = out; ME.mode = 'edge'; ME.selE = new Set(loopEdges); ME.selV.clear(); ME.selF.clear(); afterTopology();
+    addLog('ok', `Loop cut: added ${cuts} edge loop${cuts > 1 ? 's' : ''} across ${ring.length} faces.`);
+  }
+  function opSubdivide() {
+    const F = selFaces(); if (!F.size) return ctx.toast('Select the faces to subdivide first (or press A to select everything).', 'info');
+    pushHist(); const m = ME.m; const pts = new Map();
+    for (const fi of F) { const f = m.f[fi]; for (let i = 0; i < f.length; i++) { const a = f[i], b = f[(i + 1) % f.length]; const k = MESH.ekey(a, b); if (!pts.has(k)) pts.set(k, [newPoint(VM.lerp(m.v[Math.min(a, b)], m.v[Math.max(a, b)], 0.5))]); } }
+    const out = []; const newSel = [];
+    m.f.forEach((f, fi) => {
+      if (!F.has(fi)) { out.push(insertPts(f, pts)); return; }
+      const c = newPoint(MESH.faceCenter(m.v, f)); const n = f.length; const mid = (a, b) => pts.get(MESH.ekey(a, b))[0];
+      for (let i = 0; i < n; i++) { const a = f[i], nx = f[(i + 1) % n], pv = f[(i - 1 + n) % n]; newSel.push(out.length); out.push([a, mid(a, nx), c, mid(pv, a)]); }
+    });
+    m.f = out; ME.mode = 'face'; ME.selF = new Set(newSel); ME.selV.clear(); ME.selE.clear(); afterTopology();
+    addLog('ok', `Subdivided ${F.size} face${F.size > 1 ? 's' : ''} into ${newSel.length}.`);
+  }
+  function opMerge(how) {
+    const v = [...selVerts()]; if (how !== 'dist' && v.length < 2) return ctx.toast('Select 2 or more points to merge.', 'info');
+    pushHist(); const m = ME.m;
+    if (how === 'dist') { const n = MESH.mergeByDistance(m, 0.02, v.length ? new Set(v) : null); ME.selV.clear(); ME.selE.clear(); ME.selF.clear(); afterTopology(); addLog('ok', `Merged ${n} point${n === 1 ? '' : 's'} that were in the same place.`); return; }
+    let target = v[0]; let pos;
+    if (how === 'center') { let c = [0, 0, 0]; for (const i of v) c = VM.add(c, m.v[i]); pos = VM.scl(c, 1 / v.length); }
+    else if (how === 'first') pos = m.v[v[0]].slice(); else { target = v[v.length - 1]; pos = m.v[target].slice(); }
+    const set = new Set(v); m.v[target] = pos; m.f = m.f.map((f) => f.map((i) => (set.has(i) ? target : i)));
+    ME.mode = 'vert'; ME.selV = new Set([target]); ME.selE.clear(); ME.selF.clear(); afterTopology((map) => { ME.selV = new Set([map[target]]); });
+    addLog('ok', `Merged ${v.length} points into one.`);
+  }
+  function opDelete(what) {
+    if (needSel()) return; pushHist(); const m = ME.m; let n0 = m.f.length;
+    if (what === 'vert') { const v = selVerts(); m.f = m.f.filter((f) => !f.some((i) => v.has(i))); }
+    else if (what === 'edge') { const e = selEdges(); m.f = m.f.filter((f) => !f.some((a, i) => e.has(MESH.ekey(a, f[(i + 1) % f.length])))); }
+    else { const F = selFaces(); m.f = m.f.filter((_, fi) => !F.has(fi)); }
+    ME.selV.clear(); ME.selE.clear(); ME.selF.clear(); afterTopology();
+    if (!ME.m.f.length) { ctx.toast('That removed every face. Undo (Ctrl+Z) to bring them back.', 'info'); }
+    addLog('ok', `Deleted ${n0 - ME.m.f.length} face${n0 - ME.m.f.length === 1 ? '' : 's'}.`);
+  }
+  function opFill() {
+    const v = [...selVerts()]; if (v.length < 3) return ctx.toast('Select 3 or more points (or 2 edges) to make a face between them.', 'info');
+    if (v.length > 64) return ctx.toast('Fill works with up to 64 points at a time.', 'info');
+    const m = ME.m; let c = [0, 0, 0]; for (const i of v) c = VM.add(c, m.v[i]); c = VM.scl(c, 1 / v.length);
+    let n = [0, 0, 0]; for (let i = 0; i < v.length; i++) for (let j = i + 1; j < v.length; j++) { const x = VM.cross(VM.sub(m.v[v[i]], c), VM.sub(m.v[v[j]], c)); if (VM.dot(x, n) < 0) n = VM.sub(n, x); else n = VM.add(n, x); }
+    n = VM.norm(n); let u = VM.sub(m.v[v[0]], c); u = VM.norm(VM.sub(u, VM.scl(n, VM.dot(u, n)))); const w = VM.cross(n, u);
+    v.sort((a, b) => { const pa = VM.sub(m.v[a], c), pb = VM.sub(m.v[b], c); return Math.atan2(VM.dot(pa, w), VM.dot(pa, u)) - Math.atan2(VM.dot(pb, w), VM.dot(pb, u)); });
+    const key = [...v].sort((a, b) => a - b).join(','); if (m.f.some((f) => f.length === v.length && [...f].sort((a, b) => a - b).join(',') === key)) return ctx.toast('There is already a face there.', 'info');
+    pushHist(); m.f.push(v); MESH.orient(m); ME.mode = 'face'; ME.selF = new Set([m.f.length - 1]); ME.selV.clear(); ME.selE.clear(); afterTopology();
+    addLog('ok', `Made a new face from ${v.length} points.`);
+  }
+  function opDuplicate() {
+    const F = selFaces(); if (!F.size) return ctx.toast('Select faces to duplicate (Face mode, 3).', 'info');
+    pushHist(); const m = ME.m; const map = new Map(); const nf = [];
+    for (const fi of F) { const f = m.f[fi]; nf.push(f.map((v) => { if (!map.has(v)) map.set(v, newPoint(m.v[v].slice())); return map.get(v); })); }
+    const start = m.f.length; m.f.push(...nf); ME.mode = 'face'; ME.selF = new Set(nf.map((_, i) => start + i)); ME.selV.clear(); ME.selE.clear(); afterTopology();
+    startModal('grab', { label: 'Duplicate', noHist: true });
+  }
+  function opSmooth() {
+    const v = selVerts(); if (!v.size) return ctx.toast('Select the points to smooth first.', 'info');
+    pushHist(); const m = ME.m; const nb = m.v.map(() => []); for (const e of edgeMap().values()) { nb[e.a].push(e.b); nb[e.b].push(e.a); }
+    const nv = m.v.map((p, i) => { if (!v.has(i) || !nb[i].length) return p; let c = [0, 0, 0]; for (const j of nb[i]) c = VM.add(c, m.v[j]); return VM.lerp(p, VM.scl(c, 1 / nb[i].length), 0.5); });
+    m.v = nv; commit(); addLog('ok', `Smoothed ${v.size} point${v.size > 1 ? 's' : ''}.`);
+  }
+  function opFlip() { const F = selFaces(); pushHist(); const list = F.size ? [...F] : ME.m.f.map((_, i) => i); for (const fi of list) ME.m.f[fi].reverse(); commit(); addLog('ok', `Flipped ${list.length} face${list.length > 1 ? 's' : ''}.`); }
+  function opRecalc() { pushHist(); MESH.orient(ME.m); commit(); addLog('ok', 'Made every face point outward.'); }
+  function opSeparate() {
+    const F = selFaces(); if (!F.size || F.size === ME.m.f.length) return ctx.toast('Select some (not all) faces to split off into a new object.', 'info');
+    const m = ME.m; const piece = MESH.empty(); const map = new Map();
+    for (const fi of F) piece.f.push(m.f[fi].map((v) => { if (!map.has(v)) { map.set(v, piece.v.length); piece.v.push(toA(toWorld(m.v[v]))); } return map.get(v); }));
+    pushHist(); m.f = m.f.filter((_, fi) => !F.has(fi)); ME.selF.clear(); ME.selV.clear(); ME.selE.clear(); afterTopology();
+    const b = MESH.bbox(piece.v); piece.v = piece.v.map((p) => VM.sub(p, b.c)); piece.sm = m.sm;
+    const part = ME.part; const keep = { parent: part.parent, from: part, pos: toV(b.c), orient: new V3(0, 0, 0), name: part.Name + ' piece' };
+    exit(); const i = newMeshPart(piece, keep); if (i) { ed.select([i]); ctx.refresh(); addLog('ok', 'Split the selected faces into a new object.'); }
+  }
+  function frameSel() {
+    const v = [...selVerts()]; const wv = worldVerts(); const list = v.length ? v.map((i) => wv[i]) : wv; if (!list.length) return;
+    let mn = new V3(Infinity, Infinity, Infinity), mx = new V3(-Infinity, -Infinity, -Infinity);
+    for (const w of list) { mn = new V3(Math.min(mn.x, w.x), Math.min(mn.y, w.y), Math.min(mn.z, w.z)); mx = new V3(Math.max(mx.x, w.x), Math.max(mx.y, w.y), Math.max(mx.z, w.z)); }
+    const c = mn.add(mx).scale(0.5); const r = Math.max(mx.sub(mn).len(), 2); const back = M3.apply(ed.cam.m, new V3(0, 0, 1)); ed.cam.pos = c.add(back.scale(r * 1.4 + 3));
+  }
+
+  // ----- modal transforms (G / S / R / extrude / inset / loop cut) -----
+  function startModal(kind, opt = {}) {
+    if (kind === 'loop') { ME.modal = { kind, cuts: 1, ring: [] }; updateModal(); return; }
+    const sv = selVerts(); if (!sv.size && kind !== 'inset') { ctx.toast('Select something first.', 'info'); return; }
+    if (!opt.noHist) pushHist();
+    const wv = worldVerts(); const idx = [...sv];
+    let c = new V3(0, 0, 0); for (const i of idx) c = c.add(wv[i]); c = idx.length ? c.scale(1 / idx.length) : c;
+    if (kind === 'inset') { c = new V3(0, 0, 0); for (const mv of opt.moves) c = c.add(toWorld(mv.to)); c = c.scale(1 / Math.max(1, opt.moves.length)); }
+    ME.modal = { kind, idx, sel: sv, orig: wv.map((w) => w), center: c, start: mouse.slice(), axis: opt.axis || null, axisName: opt.axis ? 'normal' : '', label: opt.label || { grab: 'Move', scale: 'Scale', rotate: 'Rotate', inset: 'Inset' }[kind], moves: opt.moves, num: '', w: null };
+    calcWeights(); updateModal();
+  }
+  function calcWeights() {
+    const md = ME.modal; if (!md || md.kind === 'inset' || md.kind === 'loop') return;
+    if (!ME.prop) { md.w = null; return; }
+    const sel = md.idx.map((i) => md.orig[i]); const r = ME.propR; md.w = md.orig.map((w, i) => { if (md.sel.has(i)) return 1; let d = Infinity; for (const s of sel) { const x = w.sub(s).len(); if (x < d) d = x; } if (d >= r) return 0; const t = d / r; return 1 - (3 * t * t - 2 * t * t * t); });
+  }
+  function screenPerStud(c, axis) { const a = proj(c), b = proj(c.add(axis)); if (!a || !b) return null; return { x: b.x - a.x, y: b.y - a.y }; }
+  function planeHit(x, y, c) { const r = ed.ray(x, y); if (!r) return null; const n = M3.apply(ed.cam.m, new V3(0, 0, 1)); const den = r.d.dot(n); if (Math.abs(den) < 1e-9) return null; const t = c.sub(r.o).dot(n) / den; return r.o.add(r.d.scale(t)); }
+  function updateModal() {
+    const md = ME.modal; if (!md) return;
+    if (md.kind === 'loop') { const e = pickEdge(mouse[0], mouse[1], true); md.ring = e ? ringOf(e.e.a, e.e.b) : []; renderHint(); return; }
+    const wv = md.orig; const c = md.center; const num = md.num !== '' && !isNaN(parseFloat(md.num)) ? parseFloat(md.num) : null; const snap = md.ctrl;
+    const cs = proj(c); const m = ME.m; let info = '';
+    const setW = (i, w) => { m.v[i] = toLocal(w); };
+    if (md.kind === 'grab') {
+      let d;
+      if (md.axis) {
+        let amt;
+        if (num !== null) amt = num; else { const s = screenPerStud(c, md.axis); const L2 = s ? s.x * s.x + s.y * s.y : 0; amt = L2 > 1e-6 ? ((mouse[0] - md.start[0]) * s.x + (mouse[1] - md.start[1]) * s.y) / L2 : 0; if (snap) amt = Math.round(amt * 4) / 4; }
+        d = md.axis.scale(amt); info = `${amt >= 0 ? '+' : ''}${amt.toFixed(2)} studs`;
+      } else {
+        if (num !== null) { d = new V3(num, 0, 0); } else { const p0 = planeHit(md.start[0], md.start[1], c), p1 = planeHit(mouse[0], mouse[1], c); d = p0 && p1 ? p1.sub(p0) : new V3(0, 0, 0); if (snap) d = new V3(Math.round(d.x * 4) / 4, Math.round(d.y * 4) / 4, Math.round(d.z * 4) / 4); }
+        info = `X ${d.x.toFixed(2)}  Y ${d.y.toFixed(2)}  Z ${d.z.toFixed(2)}`;
+      }
+      wv.forEach((w, i) => { const k = md.w ? md.w[i] : md.sel.has(i) ? 1 : 0; if (k > 0) setW(i, w.add(d.scale(k))); else m.v[i] = toLocal(w); });
+    } else if (md.kind === 'scale') {
+      let f; if (num !== null) f = num; else { const d0 = cs ? Math.hypot(md.start[0] - cs.x, md.start[1] - cs.y) : 1; const d1 = cs ? Math.hypot(mouse[0] - cs.x, mouse[1] - cs.y) : 1; f = d1 / Math.max(d0, 4); if (snap) f = Math.round(f * 10) / 10; }
+      info = `×${f.toFixed(2)}`;
+      wv.forEach((w, i) => { const k = md.w ? md.w[i] : md.sel.has(i) ? 1 : 0; if (k <= 0) { m.v[i] = toLocal(w); return; } const ff = 1 + (f - 1) * k; const rel = w.sub(c); let nw; if (md.axis) nw = w.add(md.axis.scale(rel.dot(md.axis) * (ff - 1))); else nw = c.add(rel.scale(ff)); setW(i, nw); });
+    } else if (md.kind === 'rotate') {
+      const camAway = c.sub(ed.cam.pos).unit(); let axis = md.axis || camAway; let sign = 1; if (md.axis && md.axis.dot(ed.cam.pos.sub(c)) > 0) sign = -1;
+      let ang; if (num !== null) ang = num * Math.PI / 180; else { ang = cs ? (Math.atan2(mouse[1] - cs.y, mouse[0] - cs.x) - Math.atan2(md.start[1] - cs.y, md.start[0] - cs.x)) * sign : 0; while (ang > Math.PI) ang -= 2 * Math.PI; while (ang < -Math.PI) ang += 2 * Math.PI; if (snap) ang = Math.round(ang / (Math.PI / 12)) * (Math.PI / 12); }
+      info = `${(ang * 180 / Math.PI).toFixed(1)}°`;
+      wv.forEach((w, i) => { const k = md.w ? md.w[i] : md.sel.has(i) ? 1 : 0; if (k <= 0) { m.v[i] = toLocal(w); return; } const Rm = M3.axisAngle(axis, ang * k); setW(i, c.add(M3.apply(Rm, w.sub(c)))); });
+    } else if (md.kind === 'inset') {
+      let t; if (num !== null) t = num; else { const d0 = cs ? Math.hypot(md.start[0] - cs.x, md.start[1] - cs.y) : 1; const d1 = cs ? Math.hypot(mouse[0] - cs.x, mouse[1] - cs.y) : 1; t = 1 - d1 / Math.max(d0, 4); }
+      t = Math.max(0, Math.min(0.98, t)); if (snap) t = Math.round(t * 20) / 20; info = `${Math.round(t * 100)}% toward the middle`;
+      for (const mv of md.moves) m.v[mv.i] = VM.lerp(mv.from, mv.to, t);
+    }
+    md.info = info; ME.part.setRaw('MeshData', MESH.stringify(m)); ME.wv = null; renderHint();
+  }
+  function endModal(ok) {
+    const md = ME.modal; if (!md) return; ME.modal = null;
+    if (md.kind === 'loop') { if (ok && md.ring.length) opLoopCut(md.ring, md.cuts); renderBar(); return; }
+    if (!ok) { restore(ME.hist.pop()); renderBar(); return; }
+    ME.wv = null; commit();
+  }
+
+  // ----- overlay drawing (wireframe, points, selected faces) -----
+  ed.modelOverlay = (api) => {
+    if (!ME) return; const m = ME.m; const wv = worldVerts(); const cp = ed.cam.pos; const top = ME.xray;
+    const near = (w) => { const d = cp.sub(w); return w.add(d.scale(top ? 0 : 0.004)); };
+    const sv = selVerts(); const se = ME.mode === 'edge' ? ME.selE : null; const sf = selFaces();
+    const L0 = [], L1 = [];
+    for (const [k, e] of edgeMap()) { const a = near(wv[e.a]), b = near(wv[e.b]); const on = se ? se.has(k) : sv.has(e.a) && sv.has(e.b); (on ? L1 : L0).push(a.x, a.y, a.z, b.x, b.y, b.z); }
+    api.lines(new Float32Array(L0), [0.06, 0.06, 0.09, 1], top); api.lines(new Float32Array(L1), [1, 0.62, 0.16, 1], true);
+    if (sf.size) { const T3 = []; for (const fi of sf) { const f = m.f[fi]; for (let i = 1; i + 1 < f.length; i++) for (const j of [0, i, i + 1]) { const w = near(wv[f[j]]); T3.push(w.x, w.y, w.z); } } api.tris(new Float32Array(T3), [1, 0.6, 0.15, 0.3], top); }
+    const rt = M3.apply(ed.cam.m, new V3(1, 0, 0)), up = M3.apply(ed.cam.m, new V3(0, 1, 0));
+    const dots = (list, col) => { if (!list.length) return; const D = []; for (const w0 of list) { const w = near(w0); const s = Math.max(0.02, cp.sub(w).len() * 0.0042); const r = rt.scale(s), u = up.scale(s); const a = w.sub(r).sub(u), b = w.add(r).sub(u), c = w.add(r).add(u), d = w.sub(r).add(u); D.push(a.x, a.y, a.z, b.x, b.y, b.z, c.x, c.y, c.z, a.x, a.y, a.z, c.x, c.y, c.z, d.x, d.y, d.z); } api.tris(new Float32Array(D), col, top); };
+    if (ME.mode === 'vert') { dots(wv.filter((_, i) => !sv.has(i)), [0.08, 0.08, 0.1, 1]); dots(wv.filter((_, i) => sv.has(i)), [1, 0.62, 0.16, 1]); }
+    else if (ME.mode === 'face') { const cen = (f) => { let c = new V3(0, 0, 0); for (const i of f) c = c.add(wv[i]); return c.scale(1 / f.length); }; dots(m.f.filter((_, i) => !sf.has(i)).map(cen), [0.08, 0.08, 0.1, 1]); dots([...sf].map((i) => cen(m.f[i])), [1, 0.62, 0.16, 1]); }
+    const md = ME.modal;
+    if (md && md.kind === 'loop' && md.ring.length) {
+      const P = []; for (const r of md.ring) { const a0 = wv[r.q[0]], a1 = wv[r.q[1]], b0 = wv[r.q[3]], b1 = wv[r.q[2]]; for (let j = 1; j <= md.cuts; j++) { const t = j / (md.cuts + 1); const A = a0.scale(1 - t).add(a1.scale(t)), B = b0.scale(1 - t).add(b1.scale(t)); P.push(A.x, A.y, A.z, B.x, B.y, B.z); } }
+      api.lines(new Float32Array(P), [1, 0.85, 0.2, 1], true);
+    }
+    if (md && md.axis && md.kind !== 'inset') { const c = md.center, a = md.axis.scale(400); const col = md.axisName === 'X' ? [1, 0.3, 0.3, 1] : md.axisName === 'Y' ? [0.4, 1, 0.4, 1] : md.axisName === 'Z' ? [0.4, 0.6, 1, 1] : [1, 0.85, 0.2, 1]; api.lines(new Float32Array([c.x - a.x, c.y - a.y, c.z - a.z, c.x + a.x, c.y + a.y, c.z + a.z]), col, false); }
+  };
+
+  // ----- toolbar + hints -----
+  const B = (act, icon, label, key, on, title) => `<button data-mdl="${act}" class="${on ? 'on' : ''}" title="${esc(title || label)}${key ? ' (' + key + ')' : ''}">${icon ? ic(icon) : ''}${label}${key ? ` <span class="k">${key}</span>` : ''}</button>`;
+  function renderBar() {
+    if (!ME) { bar.hidden = true; hint.hidden = true; return; }
+    bar.hidden = false; hint.hidden = false;
+    bar.innerHTML = `<div class="mdl-grp">${B('vert', 'dot', 'Vertex', '1', ME.mode === 'vert', 'Select points')}${B('edge', 'minus', 'Edge', '2', ME.mode === 'edge', 'Select edges')}${B('face', 'square', 'Face', '3', ME.mode === 'face', 'Select faces')}</div>
+      <div class="mdl-grp">${B('grab', 'move', 'Move', 'G')}${B('scale', 'scaling', 'Scale', 'S')}${B('rotate', 'rotate-3d', 'Rotate', 'R')}</div>
+      <div class="mdl-grp">${B('extrude', 'arrow-up-from-line', 'Extrude', 'E', false, 'Pull out new faces or edges')}${B('inset', 'square-dashed', 'Inset', 'I', false, 'Make a smaller face inside each selected face')}${B('loop', 'scissors-line-dashed', 'Loop cut', 'Ctrl+R', false, 'Cut a new ring of edges around the mesh')}${B('subdiv', 'grid-2x2', 'Subdivide', 'W', false, 'Split selected faces into smaller faces')}</div>
+      <div class="mdl-grp">${B('merge', 'merge', 'Merge', 'M')}${B('fill', 'pentagon', 'Fill', 'F', false, 'Make a face between the selected points')}${B('dup', 'copy-plus', 'Duplicate', 'Shift+D')}${B('del', 'trash-2', 'Delete', 'X')}${B('more', 'ellipsis', 'More', '')}</div>
+      <div class="mdl-grp">${B('prop', 'radius', 'Proportional', 'O', ME.prop, 'Move nearby points too, with a soft falloff')}${B('xray', 'scan-eye', 'X-ray', 'Alt+Z', ME.xray, 'See and select through the mesh')}</div>
+      <div class="mdl-grp">${B('undo', 'undo-2', '', 'Ctrl+Z', false, 'Undo')}${B('redo', 'redo-2', '', 'Ctrl+Y', false, 'Redo')}<button data-mdl="exit" class="done" title="Back to Object mode (Tab)">${ic('check')}Done <span class="k">Tab</span></button></div>`;
+    icons(); renderHint();
+  }
+  function renderHint() {
+    if (!ME) return; const md = ME.modal; const m = ME.m;
+    if (md && md.kind === 'loop') { hint.innerHTML = `<b>Loop cut</b> · point at an edge to preview the cut · scroll or <b>+/−</b> for more cuts (<b>${md.cuts}</b>) · <b>click</b> to cut · <b>Esc</b> to cancel${md.ring.length ? '' : ' · <span class="ax">needs four-sided faces</span>'}`; return; }
+    if (md) { hint.innerHTML = `<b>${esc(md.label)}</b> ${esc(md.info || '')}${md.axisName ? ` · along <span class="ax">${md.axisName}</span>` : ''}${md.num ? ` · typed <span class="ax">${esc(md.num)}</span>` : ''} · move the mouse · ${md.kind === 'inset' ? '' : '<b>X/Y/Z</b> lock an axis · '}type a number · hold <b>Ctrl</b> to snap${ME.prop && md.w ? ` · <b>scroll</b> = reach ${ME.propR.toFixed(1)} studs` : ''} · <b>click</b>/Enter to finish · <b>right-click</b>/Esc to cancel`; return; }
+    const sv = selVerts().size, sf = selFaces().size;
+    hint.innerHTML = `<b>Edit mode</b> · ${m.v.length} points · ${edgeMap().size} edges · ${m.f.length} faces · selected: <b>${sv}</b> point${sv === 1 ? '' : 's'}${sf ? `, <b>${sf}</b> face${sf === 1 ? '' : 's'}` : ''}<br>Click to select · Shift-click to add · drag a box · A = all · Right-drag to look around · G/S/R to move, scale, rotate · E extrude · Tab when done`;
+  }
+  function moreMenu(btn) {
+    ctx.menuAt(btn, ['Select', ['Select all (A)', 'box-select', () => selectAll(true)], ['Select nothing (Alt+A)', 'x', () => selectAll(false)], ['Invert selection (Ctrl+I)', 'repeat', invertSel], ['Select connected (Ctrl+L)', 'link', selectLinked], '-',
+      'Mesh', ['Smooth points', 'waves', opSmooth], ['Merge by distance', 'merge', () => opMerge('dist')], ['Split into new object (P)', 'split', opSeparate], ['Flip faces', 'flip-vertical-2', opFlip], ['Make faces point outward', 'box', opRecalc], '-',
+      'View', ['Zoom to selection (.)', 'scan-search', frameSel]]);
+  }
+  function mergeMenu(btn) { ctx.menuAt(btn, ['Merge points', ['At center', 'merge', () => opMerge('center')], ['At first selected', 'arrow-left-to-line', () => opMerge('first')], ['At last selected', 'arrow-right-to-line', () => opMerge('last')], ['By distance (same place)', 'magnet', () => opMerge('dist')]]); }
+  function deleteMenu(btn) { ctx.menuAt(btn, ['Delete', ['Points', 'dot', () => opDelete('vert')], ['Edges', 'minus', () => opDelete('edge')], ['Faces', 'square', () => opDelete('face')]]); }
+  bar.addEventListener('click', (e) => {
+    const b = e.target.closest('[data-mdl]'); if (!b || !ME) return; const a = b.dataset.mdl; if (ME.modal) endModal(true);
+    ({ vert: () => setMode('vert'), edge: () => setMode('edge'), face: () => setMode('face'), grab: () => startModal('grab'), scale: () => startModal('scale'), rotate: () => startModal('rotate'),
+      extrude: opExtrude, inset: opInset, loop: () => startModal('loop'), subdiv: opSubdivide, merge: () => mergeMenu(b), fill: opFill, dup: opDuplicate, del: () => deleteMenu(b), more: () => moreMenu(b),
+      prop: () => { ME.prop = !ME.prop; renderBar(); }, xray: () => { ME.xray = !ME.xray; renderBar(); }, undo: undoLocal, redo: redoLocal, exit })[a]();
+    if (ME && ME.modal && ME.modal.kind !== 'loop') ME.modal.fresh = true; // start measuring when the mouse reaches the viewport
+  });
+
+  // ----- input (captured before the normal Studio controls while in Edit mode) -----
+  let gesture = null;
+  vp.addEventListener('pointerdown', (e) => {
+    if (!ME) return; const [x, y] = cxy(e); mouse = [x, y];
+    if (e.button === 2) { if (ME.modal) { e.stopPropagation(); e.preventDefault(); endModal(false); return; } rmb = true; return; }
+    if (e.button !== 0) return;
+    e.stopPropagation(); e.preventDefault();
+    if (ME.modal) { endModal(true); return; }
+    gesture = { x, y, shift: e.shiftKey || e.ctrlKey, box: false, id: e.pointerId }; try { vp.setPointerCapture(e.pointerId); } catch (_) { /* ignore */ }
+  }, true);
+  vp.addEventListener('pointermove', (e) => {
+    if (!ME) return; const [x, y] = cxy(e); mouse = [x, y];
+    if (ME.modal) { ME.modal.ctrl = e.ctrlKey; if (ME.modal.fresh) { ME.modal.fresh = false; ME.modal.start = [x, y]; } updateModal(); return; }
+    if (gesture) {
+      if (!gesture.box && Math.hypot(x - gesture.x, y - gesture.y) > 5) gesture.box = true;
+      if (gesture.box) { const r = vp.getBoundingClientRect(), sr = stage.getBoundingClientRect(); boxEl.hidden = false; Object.assign(boxEl.style, { left: Math.min(x, gesture.x) + r.left - sr.left + 'px', top: Math.min(y, gesture.y) + r.top - sr.top + 'px', width: Math.abs(x - gesture.x) + 'px', height: Math.abs(y - gesture.y) + 'px' }); }
+      e.stopPropagation();
+    }
+  }, true);
+  const up = (e) => {
+    if (e.button === 2) rmb = false;
+    if (!ME || !gesture || e.button !== 0) return; const [x, y] = cxy(e); const g = gesture; gesture = null; boxEl.hidden = true; e.stopPropagation();
+    if (g.box) boxSelect(g.x, g.y, x, y, g.shift); else clickSelect(x, y, g.shift);
+  };
+  vp.addEventListener('pointerup', up, true); vp.addEventListener('pointercancel', () => { gesture = null; boxEl.hidden = true; rmb = false; }, true);
+  vp.addEventListener('wheel', (e) => {
+    if (!ME || !ME.modal) return; const md = ME.modal;
+    if (md.kind === 'loop') { e.preventDefault(); e.stopPropagation(); md.cuts = Math.max(1, Math.min(16, md.cuts + (e.deltaY < 0 ? 1 : -1))); renderHint(); return; }
+    if (ME.prop && md.w) { e.preventDefault(); e.stopPropagation(); ME.propR = Math.max(0.25, Math.min(200, ME.propR * (e.deltaY < 0 ? 1.15 : 1 / 1.15))); calcWeights(); updateModal(); }
+  }, { capture: true, passive: false });
+  vp.addEventListener('contextmenu', (e) => { if (ME) e.preventDefault(); }, true);
+
+  const typing = () => { const a = document.activeElement; return a && (a.tagName === 'INPUT' || a.tagName === 'TEXTAREA' || a.tagName === 'SELECT' || a.isContentEditable); };
+  function onKey(e) {
+    if (!ME || typing() || document.querySelector('.modal-scrim')) return;
+    if (!root.isConnected) return;
+    if (rmb) return; // flying with WASD while looking around
+    const k = e.key; const lk = k.length === 1 ? k.toLowerCase() : k; const ctrl = e.ctrlKey || e.metaKey;
+    if (ctrl && lk === 's') return; // let Save work
+    if (k === 'F5' || k === 'F6') { exit(); return; }
+    const stop = () => { e.preventDefault(); e.stopImmediatePropagation(); };
+    const md = ME.modal;
+    if (md) {
+      stop();
+      if (k === 'Escape') return endModal(false); if (k === 'Enter' || k === ' ') return endModal(true);
+      if (md.kind === 'loop') { if (k === '+' || k === '=') { md.cuts = Math.min(16, md.cuts + 1); renderHint(); } else if (k === '-') { md.cuts = Math.max(1, md.cuts - 1); renderHint(); } return; }
+      if (['x', 'y', 'z'].includes(lk) && md.kind !== 'inset') { const ax = { x: new V3(1, 0, 0), y: new V3(0, 1, 0), z: new V3(0, 0, 1) }[lk]; const same = md.axisName === lk.toUpperCase(); md.axis = same ? null : ax; md.axisName = same ? '' : lk.toUpperCase(); updateModal(); return; }
+      if (/^[0-9.]$/.test(k) || (k === '-' && !md.num)) { md.num += k; updateModal(); return; }
+      if (k === 'Backspace') { md.num = md.num.slice(0, -1); updateModal(); return; }
+      if (k === 'Control') { md.ctrl = true; updateModal(); }
+      return;
+    }
+    const act = (fn) => { stop(); fn(); };
+    if (k === 'Tab') return act(exit);
+    if (ctrl && lk === 'z') return act(e.shiftKey ? redoLocal : undoLocal);
+    if (ctrl && lk === 'y') return act(redoLocal);
+    if (ctrl && lk === 'r') return act(() => startModal('loop'));
+    if (ctrl && lk === 'i') return act(invertSel);
+    if (ctrl && lk === 'l') return act(selectLinked);
+    if (ctrl) return;
+    if (e.altKey && lk === 'a') return act(() => selectAll(false));
+    if (e.altKey && lk === 'z') return act(() => { ME.xray = !ME.xray; renderBar(); });
+    if (e.shiftKey && lk === 'd') return act(opDuplicate);
+    const map = { 1: () => setMode('vert'), 2: () => setMode('edge'), 3: () => setMode('face'), g: () => startModal('grab'), s: () => startModal('scale'), r: () => startModal('rotate'), e: opExtrude, i: opInset, w: opSubdivide,
+      a: () => selectAll(!anySel()), f: opFill, m: () => mergeMenu(bar.querySelector('[data-mdl=merge]')), x: () => deleteMenu(bar.querySelector('[data-mdl=del]')), Delete: () => deleteMenu(bar.querySelector('[data-mdl=del]')),
+      o: () => { ME.prop = !ME.prop; renderBar(); }, p: opSeparate, '.': frameSel, Escape: () => selectAll(false) };
+    if (map[lk]) act(map[lk]);
+  }
+  window.addEventListener('keydown', onKey, true);
+  window.addEventListener('keyup', (e) => { if (ME && ME.modal && e.key === 'Control') { ME.modal.ctrl = false; updateModal(); } }, true);
+  onCleanup(() => window.removeEventListener('keydown', onKey, true));
+
+  // ----- enter / exit -----
+  function enter(target) {
+    if (ME) return;
+    let p = target || parts()[0];
+    if (!p) return ctx.toast('Select a mesh (or any block, ball, cylinder or wedge) first, then press Tab to edit it.', 'info');
+    if (!isMesh(p)) { if (p.ClassName !== 'Part') return ctx.toast('Only meshes and simple parts can be edited like this.', 'err'); ed.checkpoint(); p = convertToMesh([p], true)[0]; if (!p) return; addLog('info', 'Turned the part into a mesh so you can edit it.'); }
+    else ed.checkpoint();
+    if (ctx.onEnter) ctx.onEnter();
+    const m = meshOf(p); p.setRaw('MeshData', MESH.stringify(m));
+    ME = { part: p, m, mode: 'vert', selV: new Set(), selE: new Set(), selF: new Set(), hist: [], fut: [], xray: false, prop: false, propR: 4, modal: null, ver: 0, wv: null, E: null };
+    ed.select([]); ctx.refresh(); renderBar(); vp.focus && vp.focus();
+    addLog('info', `Editing “${p.Name}”. 1/2/3 switch between points, edges and faces. Press Tab or Done when finished.`);
+  }
+  function exit() {
+    if (!ME) return; if (ME.modal) endModal(true);
+    const p = ME.part; const m = ME.m; ME = null; gesture = null; boxEl.hidden = true;
+    if (p.parent) { if (m.f.length) fitPart(p, m); else p.setRaw('MeshData', MESH.stringify(m)); ed.select([p]); }
+    renderBar(); ctx.refresh(); dirty();
+  }
+  const api = {
+    // read-only view used by automated checks
+    get debug() { return ME ? { part: ME.part, mode: ME.mode, v: ME.m.v.length, f: ME.m.f.length, sel: selVerts().size, selF: selFaces().size, modal: ME.modal && ME.modal.kind, screen: (i) => proj(worldVerts()[i]), faceScreen: (fi) => { const f = ME.m.f[fi]; let c = new V3(0, 0, 0); for (const i of f) c = c.add(worldVerts()[i]); return proj(c.scale(1 / f.length)); }, faceNormal: (fi) => toA(M3.apply(R(), toV(VM.norm(MESH.faceNormal(ME.m.v, ME.m.f[fi]))))), edgeScreen: (a, b) => { const p = proj(worldVerts()[a]), q = proj(worldVerts()[b]); return { x: (p.x + q.x) / 2, y: (p.y + q.y) / 2 }; }, edges: () => [...edgeMap().values()].map((e) => [e.a, e.b, e.faces.length]) } : null; },
+    get active() { return !!ME; }, enter, exit, addPrim, convertToMesh, booleanOp, setSmooth, addMod, modsDialog, exportOBJ, importOBJ, applyMods,
+    tool(t, btn) {
+      if (t.startsWith('add:')) return addPrim(t.slice(4));
+      ({ edit: () => (ME ? exit() : enter()), convert: () => { ed.checkpoint(); convertToMesh(); }, union: () => booleanOp('union'), subtract: () => booleanOp('subtract'), intersect: () => booleanOp('intersect'),
+        smooth: () => setSmooth(true), flat: () => setSmooth(false), mirror: () => addMod('mirror'), array: () => addMod('array'), subsurf: () => addMod('subsurf'), mods: modsDialog,
+        apply: () => { const l = parts().filter(isMesh); if (!l.length) return ctx.toast('Select a mesh first.', 'err'); ed.checkpoint(); l.forEach(applyMods); ctx.refresh(); addLog('ok', 'Applied all modifiers.'); },
+        import: importOBJ, export: exportOBJ, addmenu: () => ctx.menuAt(btn, ['Add mesh', ...Object.entries(PRIMS).map(([k, [n]]) => [n, { cube: 'box', sphere: 'circle', cylinder: 'cylinder', cone: 'cone', torus: 'torus', plane: 'square', grid: 'grid-3x3', circle: 'circle-dashed' }[k], () => addPrim(k)])]) }[t] || (() => {}))();
+    },
+  };
+  window.__nzMdl = api; window.__nzStudioSel = () => ed.sel;
+  return api;
+}
+// =====================================================================
+// HOME: daily reward streak, prize wheel, daily quests, live friends, top charts
+// =====================================================================
+const HOME_CSS = `
+.hub{display:grid;grid-template-columns:1.15fr .85fr 1.2fr;gap:16px}
+@media (max-width:1100px){.hub{grid-template-columns:1fr 1fr}.hub .hub-quests{grid-column:1 / -1}}
+@media (max-width:700px){.hub{grid-template-columns:1fr}}
+.hub-card{background:var(--night-2);border:1px solid var(--line);border-radius:22px;padding:18px;display:flex;flex-direction:column;gap:12px;position:relative;overflow:hidden;min-width:0}
+.hub-card h2{font-size:17px;display:flex;align-items:center;gap:8px;margin:0}.hub-card h2 svg{width:18px;height:18px;color:var(--accent-hi)}
+.hub-card .sub{color:var(--muted);font-size:13px;margin-top:-6px}
+.streak-fire{display:inline-flex;align-items:center;gap:5px;font-weight:800;font-size:13px;color:#fdba74;background:rgba(249,115,22,.14);border:1px solid rgba(249,115,22,.3);border-radius:999px;padding:3px 10px;margin-left:auto}
+.days{display:grid;grid-template-columns:repeat(7,1fr);gap:6px}
+.day{border-radius:12px;border:1px solid var(--line);background:rgba(255,255,255,.02);padding:8px 2px;text-align:center;display:flex;flex-direction:column;align-items:center;gap:3px;font-size:11px;color:var(--muted);min-width:0}
+.day b{font-size:13px;color:var(--text);display:flex;align-items:center;gap:2px}.day .nb-ic{width:13px;height:13px}
+.day.done{background:rgba(139,92,246,.16);border-color:rgba(139,92,246,.45)}.day.done .chk{color:#a7f3d0}
+.day.today{border-color:var(--accent-hi);box-shadow:0 0 0 2px rgba(167,116,255,.35);background:rgba(139,92,246,.22);color:var(--text)}
+.day.big{background:linear-gradient(160deg,rgba(250,204,21,.18),rgba(139,92,246,.18))}
+@media (prefers-reduced-motion:no-preference){.day.today.ready{animation:dayGlow 1.6s ease-in-out infinite}}
+@keyframes dayGlow{50%{box-shadow:0 0 0 5px rgba(167,116,255,.18)}}
+.wheel-wrap{position:relative;width:min(100%,230px);aspect-ratio:1;margin:0 auto}
+.wheel-wrap canvas{width:100%;height:100%;display:block}
+.wheel-pin{position:absolute;left:50%;top:-6px;transform:translateX(-50%);width:0;height:0;border-left:12px solid transparent;border-right:12px solid transparent;border-top:22px solid #fde047;filter:drop-shadow(0 2px 3px rgba(0,0,0,.5));z-index:2}
+.wheel-hub{position:absolute;left:50%;top:50%;width:26%;aspect-ratio:1;transform:translate(-50%,-50%);border-radius:50%;background:#140f2a;border:3px solid #fde047;display:flex;align-items:center;justify-content:center;z-index:2}
+.wheel-hub .nb-ic{width:55%;height:55%}
+.quest{display:grid;grid-template-columns:34px 1fr auto;gap:10px;align-items:center;padding:8px 0;border-bottom:1px solid var(--line)}
+.quest:last-child{border-bottom:0}
+.quest .qi{width:34px;height:34px;border-radius:10px;background:rgba(139,92,246,.16);display:flex;align-items:center;justify-content:center}.quest .qi svg{width:17px;height:17px;color:var(--accent-hi)}
+.quest.claimed{opacity:.55}.quest .qt{font-size:13.5px;font-weight:700;display:flex;justify-content:space-between;gap:8px}
+.qbar{height:7px;border-radius:9px;background:rgba(255,255,255,.07);overflow:hidden;margin-top:5px}.qbar i{display:block;height:100%;background:linear-gradient(90deg,var(--accent),#22d3ee);border-radius:9px;transition:width .5s}
+.quest-bonus{display:flex;align-items:center;gap:10px;padding:10px 12px;border-radius:14px;background:linear-gradient(90deg,rgba(250,204,21,.12),rgba(139,92,246,.14));border:1px dashed rgba(250,204,21,.4);font-size:13px}
+.live-strip{display:flex;gap:12px;overflow-x:auto;padding:4px 2px 10px;scroll-snap-type:x mandatory}
+.fr-card{flex:none;width:220px;scroll-snap-align:start;background:var(--night-2);border:1px solid var(--line);border-radius:18px;padding:12px;display:flex;flex-direction:column;gap:9px}
+.fr-card .top{display:flex;gap:10px;align-items:center;min-width:0}.fr-card .nm{font-weight:800;font-size:14px}
+.fr-card .doing{font-size:12.5px;color:var(--muted);display:flex;align-items:center;gap:6px;min-height:18px}.fr-card .doing b{color:var(--text)}
+.fr-card .acts{display:flex;gap:6px}.fr-card .acts .btn{flex:1}
+.live-badge{display:inline-flex;align-items:center;gap:5px;font-size:11px;font-weight:900;letter-spacing:.02em;color:#fff;background:#ef4444;border-radius:6px;padding:2px 7px}
+@media (prefers-reduced-motion:no-preference){.live-badge i{animation:livePulse 1.2s infinite}}
+.live-badge i{width:6px;height:6px;border-radius:50%;background:#fff;display:block}@keyframes livePulse{50%{opacity:.25}}
+.charts-tabs{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px}
+.charts-tabs button{border:1px solid var(--line);background:transparent;color:var(--muted);border-radius:999px;padding:6px 13px;font-weight:700;font-size:13px;cursor:pointer}
+.charts-tabs button.on{background:var(--accent);border-color:var(--accent);color:#fff}
+.chart-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:4px 18px}
+.chart-row{display:grid;grid-template-columns:30px 56px 1fr auto;gap:12px;align-items:center;padding:8px;border-radius:12px;color:inherit;text-decoration:none}
+.chart-row:hover{background:rgba(255,255,255,.04)}
+.chart-row .rk{font-size:20px;font-weight:900;color:var(--dim);text-align:center}.chart-row:nth-child(-n+3) .rk{color:#fde047}
+.chart-row .th{width:56px;height:42px;border-radius:9px;overflow:hidden;position:relative;background:#1d1640}.chart-row .th img{width:100%;height:100%;object-fit:cover}
+.chart-row .th .ph{position:absolute;inset:0;display:flex;align-items:center;justify-content:center}.chart-row .th .ph svg{width:18px;height:18px;opacity:.6}
+.chart-row .meta{font-size:12px;color:var(--muted)}
+.confetti{position:fixed;inset:0;pointer-events:none;z-index:9999}
+`;
+function homeCss() { if (!document.getElementById('homeCss')) { const s = document.createElement('style'); s.id = 'homeCss'; s.textContent = HOME_CSS; document.head.appendChild(s); } }
+
+function confettiBurst(x, y) {
+  if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  const c = document.createElement('canvas'); c.className = 'confetti'; c.width = innerWidth; c.height = innerHeight; document.body.appendChild(c);
+  const g = c.getContext('2d'); const cols = ['#a774ff', '#fde047', '#22d3ee', '#f472b6', '#4ade80', '#ffffff'];
+  const P = Array.from({ length: 110 }, () => ({ x, y, vx: (Math.random() - 0.5) * 13, vy: -Math.random() * 13 - 3, r: Math.random() * Math.PI, vr: (Math.random() - 0.5) * 0.4, s: 5 + Math.random() * 6, c: cols[(Math.random() * cols.length) | 0] }));
+  const t0 = performance.now();
+  const step = (now) => {
+    const t = now - t0; g.clearRect(0, 0, c.width, c.height);
+    for (const p of P) { p.vy += 0.38; p.vx *= 0.99; p.x += p.vx; p.y += p.vy; p.r += p.vr; g.save(); g.globalAlpha = Math.max(0, 1 - t / 1800); g.translate(p.x, p.y); g.rotate(p.r); g.fillStyle = p.c; g.fillRect(-p.s / 2, -p.s / 4, p.s, p.s / 2); g.restore(); }
+    if (t < 1800) requestAnimationFrame(step); else c.remove();
+  };
+  requestAnimationFrame(step);
+}
+const untilText = (iso) => { const ms = new Date(iso).getTime() - Date.now(); if (ms <= 0) return 'now'; const h = Math.floor(ms / 3600000), m = Math.floor(ms % 3600000 / 60000); return h ? `${h}h ${m}m` : `${m}m`; };
+
+// ---------------- daily hub (reward, wheel, quests) ----------------
+async function mountHomeHub(box, tok) {
+  homeCss();
+  let H; try { H = await api('/api/home/hub'); } catch (e) { box.innerHTML = ''; return; }
+  if (!alive(tok)) return;
+  const render = () => {
+    const d = H.daily; const s = H.spin;
+    const days = d.rewards.map((amt, i) => {
+      const n = i + 1; const cycleStart = Math.floor((d.nextDay - 1) / 7) * 7; const dayNo = cycleStart + n;
+      const done = dayNo < d.nextDay || (d.claimedToday && dayNo === d.nextDay);
+      const today = dayNo === d.nextDay;
+      return `<div class="day ${done ? 'done' : ''} ${today ? 'today' : ''} ${today && !d.claimedToday ? 'ready' : ''} ${n === 7 ? 'big' : ''}"><span>Day ${dayNo}</span><b>${NB_SVG}${amt}</b>${done ? `<span class="chk">${ic('check')}</span>` : `<span>${n === 7 ? '★' : '&nbsp;'}</span>`}</div>`;
+    }).join('');
+    const questsHtml = H.quests.map((q) => {
+      const pct = Math.round(q.progress / q.target * 100); const prog = q.unit ? `${q.progress * q.mult}/${q.target * q.mult} ${q.unit}` : `${q.progress}/${q.target}`;
+      const btn = q.claimed ? `<span class="tag ok">${ic('check')}Done</span>` : q.done ? `<button class="btn sm primary" data-quest="${q.key}">${NB_SVG}+${q.reward}</button>` : (q.link ? `<a class="btn sm ghost" href="#${q.link}">Go</a>` : `<span class="nb-price small">${NB_SVG}${q.reward}</span>`);
+      return `<div class="quest ${q.claimed ? 'claimed' : ''}"><div class="qi">${ic(q.icon)}</div><div style="min-width:0"><div class="qt"><span class="ellipsis">${esc(q.title)}</span><span class="tiny muted" style="flex:none">${prog}</span></div><div class="qbar"><i style="width:${pct}%"></i></div></div>${btn}</div>`;
+    }).join('');
+    const doneN = H.quests.filter((q) => q.claimed).length;
+    box.innerHTML = `<div class="hub">
+      <div class="hub-card"><h2>${ic('calendar-check')}Daily reward ${d.streak ? `<span class="streak-fire">🔥 ${d.streak}-day streak</span>` : ''}</h2>
+        <div class="sub">Come back every day. Day 7 pays the most, then the week starts again.</div>
+        <div class="days">${days}</div>
+        ${d.claimedToday ? `<button class="btn" disabled>${ic('clock')}Next reward in ${untilText(H.resetsAt)}</button>` : `<button class="btn primary" id="hubClaim">${NB_SVG}Claim ${d.nextReward} NEBLOCK</button>`}
+        <div class="quest-bonus" style="margin-top:auto;border-style:solid;border-color:var(--line);background:rgba(255,255,255,.03)">${NB_SVG}<div class="grow"><b data-nb>${nbFmt(state.me.neblock)}</b> NEBLOCK<div class="tiny muted">You also get 5 every 5 minutes you're online.</div></div><a class="btn sm" href="#/catalog">${ic('shopping-bag')}Spend</a></div>
+      </div>
+      <div class="hub-card" style="align-items:center"><h2 style="align-self:flex-start">${ic('ferris-wheel')}Daily spin</h2>
+        <div class="wheel-wrap"><span class="wheel-pin"></span><canvas id="wheelCv" width="460" height="460"></canvas><span class="wheel-hub">${NB_SVG}</span></div>
+        ${s.available ? `<button class="btn primary" id="hubSpin" style="width:100%">${ic('rotate-cw')}Spin for free</button>` : `<button class="btn" disabled style="width:100%">${ic('clock')}Next spin in ${untilText(H.resetsAt)}</button>`}
+      </div>
+      <div class="hub-card hub-quests"><h2>${ic('target')}Daily quests <span class="tiny muted" style="margin-left:auto;font-weight:600">${doneN}/${H.quests.length} · resets in ${untilText(H.resetsAt)}</span></h2>
+        <div>${questsHtml}</div>
+        <div class="quest-bonus">${ic('trophy')}<div class="grow">Claim all ${H.quests.length} quests for a bonus</div>${H.bonus.claimed ? `<span class="tag ok">${ic('check')}Claimed</span>` : `<button class="btn sm ${H.bonus.ready ? 'primary' : ''}" data-quest="alldone" ${H.bonus.ready ? '' : 'disabled'}>${NB_SVG}+${H.bonus.reward}</button>`}</div>
+      </div></div>`;
+    icons(); drawWheel(rot);
+    const cl = $('#hubClaim', box); if (cl) cl.onclick = async (e) => {
+      cl.disabled = true;
+      try { const r = await api('/api/home/claim', { method: 'POST' }); setBalance(r.balance, true); const b = e.target.getBoundingClientRect(); confettiBurst(b.left + b.width / 2, b.top); toast(`+${r.amount} NEBLOCK! Day ${r.streak} of your streak.`, 'ok'); H = await api('/api/home/hub'); render(); }
+      catch (err) { cl.disabled = false; toastErr(err); }
+    };
+    const sp = $('#hubSpin', box); if (sp) sp.onclick = () => spin(sp);
+    $$('[data-quest]', box).forEach((b) => { b.onclick = async (e) => {
+      b.disabled = true;
+      try { const r = await api(`/api/home/quests/${b.dataset.quest}/claim`, { method: 'POST' }); setBalance(r.balance, true); const bb = e.target.getBoundingClientRect(); confettiBurst(bb.left + bb.width / 2, bb.top); toast(`+${r.reward} NEBLOCK!`, 'ok'); H = await api('/api/home/hub'); render(); }
+      catch (err) { b.disabled = false; toastErr(err); }
+    }; });
+  };
+  // ---- prize wheel ----
+  let rot = 0; const SEG = ['#6d28d9', '#8b5cf6', '#4c1d95', '#a78bfa', '#5b21b6', '#7c3aed', '#facc15'];
+  function drawWheel(a) {
+    const cv = $('#wheelCv', box); if (!cv) return; const g = cv.getContext('2d'); const W = cv.width, R = W / 2 - 8; const n = H.spin.prizes.length;
+    g.clearRect(0, 0, W, W); g.save(); g.translate(W / 2, W / 2); g.rotate(a);
+    for (let i = 0; i < n; i++) {
+      const a0 = -Math.PI / 2 + i / n * Math.PI * 2 - Math.PI / n, a1 = a0 + Math.PI * 2 / n;
+      g.beginPath(); g.moveTo(0, 0); g.arc(0, 0, R, a0, a1); g.closePath(); g.fillStyle = SEG[i % SEG.length]; g.fill(); g.strokeStyle = 'rgba(255,255,255,.25)'; g.lineWidth = 3; g.stroke();
+      g.save(); g.rotate((a0 + a1) / 2); g.fillStyle = i === n - 1 ? '#1b1438' : '#fff'; g.font = '900 34px system-ui,sans-serif'; g.textAlign = 'right'; g.textBaseline = 'middle'; g.fillText(String(H.spin.prizes[i]), R - 18, 0); g.restore();
+    }
+    g.beginPath(); g.arc(0, 0, R, 0, Math.PI * 2); g.lineWidth = 8; g.strokeStyle = '#fde047'; g.stroke();
+    for (let i = 0; i < 28; i++) { const t = i / 28 * Math.PI * 2; g.beginPath(); g.arc(Math.cos(t) * (R - 1), Math.sin(t) * (R - 1), 4, 0, Math.PI * 2); g.fillStyle = i % 2 ? '#fff' : '#fde047'; g.fill(); }
+    g.restore();
+  }
+  async function spin(btn) {
+    btn.disabled = true; let r;
+    try { r = await api('/api/home/spin', { method: 'POST' }); } catch (e) { btn.disabled = false; return toastErr(e); }
+    const n = H.spin.prizes.length; const target = -(r.index / n) * Math.PI * 2; // segment i sits at the top when the wheel is turned by -i/n of a turn
+    const TAU = Math.PI * 2; const start = rot; const end = start + (((target - start) % TAU) + TAU) % TAU + TAU * 6;
+    const total = (end - start); const dur = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 300 : 4200; const t0 = performance.now();
+    await new Promise((res) => { const step = (now) => { const k = Math.min(1, (now - t0) / dur); const e = 1 - Math.pow(1 - k, 4); rot = start + total * e; drawWheel(rot); if (k < 1) requestAnimationFrame(step); else res(); }; requestAnimationFrame(step); });
+    rot = target; setBalance(r.balance, true);
+    const b = $('#wheelCv', box).getBoundingClientRect(); confettiBurst(b.left + b.width / 2, b.top + b.height / 2);
+    toast(r.prize >= 100 ? `JACKPOT! You won ${r.prize} NEBLOCK!` : `You won ${r.prize} NEBLOCK!`, 'ok');
+    H = await api('/api/home/hub'); if (alive(tok)) render();
+  }
+  render();
+}
+
+// ---------------- live activity (friends + games being played) ----------------
+async function mountHomeLive(box, tok) {
+  homeCss();
+  const load = async () => {
+    let L; try { L = await api('/api/home/live'); } catch (_) { return; }
+    if (!alive(tok) || !box.isConnected) return;
+    const fr = L.friends.map((f) => `<div class="fr-card"><div class="top">${avatar(f, 40, true)}<div style="min-width:0"><a class="nm ellipsis" href="#/profile/${esc(f.username)}">${esc(f.displayName || f.username)}</a><div class="tiny muted">@${esc(f.username)}</div></div></div>
+        <div class="doing">${f.playing ? `${ic('gamepad-2')}<span class="ellipsis">Playing <b>${esc(f.playing.title)}</b></span>` : `${ic('circle')}Online`}</div>
+        <div class="acts">${f.room ? `<a class="btn sm primary" href="#/room/${esc(f.room.code)}" title="${esc(f.room.name)} · ${f.room.players}/${f.room.capacity}">${ic('log-in')}Join room</a>` : f.playing ? `<a class="btn sm primary" href="#/play/${esc(f.playing.slug)}">${ic('play')}Play too</a>` : ''}<button class="btn sm ghost" data-msg="${f.id}" aria-label="Message ${esc(f.username)}" title="Send a message">${ic('message-circle')}</button></div></div>`).join('');
+    const games = L.liveGames.map((g) => `<a class="fr-card" style="width:200px;text-decoration:none;color:inherit" href="#/game/${esc(g.slug)}"><div class="chart-row" style="padding:0;grid-template-columns:1fr"><div class="th" style="width:100%;height:100px">${gameThumb(g)}</div></div>
+        <div class="row" style="gap:8px;justify-content:space-between"><b class="ellipsis small">${esc(g.title)}</b><span class="live-badge"><i></i>${g.liveNow} LIVE</span></div></a>`).join('');
+    box.innerHTML = `<div class="section-head"><h2 style="display:flex;align-items:center;gap:10px">Live now <span class="live-badge"><i></i>${fmtNum(L.onlinePlayers)} online</span></h2><a href="#/friends">Friends</a></div>
+      ${state.me ? (fr ? `<div class="live-strip">${fr}</div>` : `<div class="notice">${ic('users')}<div class="grow">None of your friends are online right now. <a href="#/friends">Find friends</a> to see what they play and join them in one click.</div></div>`) : ''}
+      ${games ? `<h3 class="small muted" style="margin:14px 0 8px;text-transform:none">Being played right now</h3><div class="live-strip">${games}</div>` : ''}`;
+    icons(); $$('[data-msg]', box).forEach((b) => { b.onclick = () => openConversationWith(+b.dataset.msg); });
+  };
+  await load(); every(20000, load);
+}
+
+// ---------------- top charts ----------------
+function mountTopCharts(box, d, tok) {
+  homeCss();
+  const tabs = [['popular', 'Most played', d.popular], ['trending', 'Trending', d.trending], ['rated', 'Top rated', null], ['recent', 'Newest', d.recent]];
+  let cur = 'popular'; const cache = { popular: d.popular, trending: d.trending, recent: d.recent };
+  const render = async () => {
+    if (!cache[cur] && cur === 'rated') { try { const r = await api('/api/games?sort=rating&limit=10'); cache.rated = r.games.filter((g) => g.reviewCount > 0); } catch (_) { cache.rated = []; } if (!alive(tok)) return; }
+    const list = (cache[cur] || []).slice(0, 10);
+    box.innerHTML = `<div class="section-head"><h2>${ic('trophy')} Top charts</h2><a href="#/games?sort=popular">All games</a></div>
+      <div class="charts-tabs" role="tablist">${tabs.map(([k, l]) => `<button role="tab" aria-selected="${k === cur}" class="${k === cur ? 'on' : ''}" data-chart="${k}">${l}</button>`).join('')}</div>
+      ${list.length ? `<div class="chart-list">${list.map((g, i) => `<a class="chart-row" href="#/game/${esc(g.slug)}"><span class="rk">${i + 1}</span><span class="th">${gameThumb(g)}</span><span style="min-width:0"><b class="ellipsis" style="display:block">${esc(g.title)}</b><span class="meta">${cur === 'rated' ? `${stars(g.avgRating)} · ${fmtNum(g.reviewCount)} reviews` : `${fmtNum(g.playCount)} play${g.playCount === 1 ? '' : 's'}`}${g.livePlayers ? ` · <span style="color:#f87171">${fmtNum(g.livePlayers)} live</span>` : ''}</span></span><span class="play-btn" style="padding:6px 12px">${ic('play')}</span></a>`).join('')}</div>` : `<p class="muted small">No games in this chart yet.</p>`}`;
+    icons(); $$('[data-chart]', box).forEach((b) => { b.onclick = () => { cur = b.dataset.chart; render(); }; });
+  };
+  render();
+}
 
 boot();
 </script>
@@ -8530,6 +9431,7 @@ const CLS = {
     events: ['Touched', 'TouchEnded'],
   },
   Part: { base: 'BasePart', icon: 'box', props: { Shape: P('e:PartType', 'Block', { cat: 'Appearance' }) }, insert: 'Parts' },
+  MeshPart: { base: 'BasePart', icon: 'shapes', insert: 'Parts', defaults: { Size: [4, 4, 4] }, props: { MeshData: P('src', '', { hidden: true }) } },
   SpawnLocation: { base: 'BasePart', icon: 'flag', insert: 'Parts', defaults: { Size: [6, 1, 6], Anchored: true, Color: '#a3a2a5', TopSurface: 'Smooth' }, props: { Neutral: P('b', true, { cat: 'Teams' }), Duration: P('n', 0, { cat: 'Forcefield' }), Enabled: P('b', true, { cat: 'Behavior' }) } },
   TrussPart: { base: 'BasePart', icon: 'grid-3x3', insert: 'Parts', defaults: { Size: [2, 10, 2], Anchored: true, Material: 'Metal', Color: '#a3a2a5' }, props: {} },
   Model: { base: 'PVInstance', icon: 'boxes', insert: 'Containers', props: {} },
@@ -8915,12 +9817,386 @@ function resolveRefs(root, game) {
 function countNodes(node) { let n = 1; if (node && Array.isArray(node.k)) for (const k of node.k) n += countNodes(k); return n; }
 
 // ===================================================================
+// MESH MODELING: MeshPart data, primitives, modifiers (mirror, array, subdivision),
+// booleans (BSP CSG), cleanup tools, OBJ import/export, ray picking
+// Mesh data (MeshPart.MeshData) is JSON: { v:[x,y,z,...], f:[[i,j,k,...],...], s:[sx,sy,sz], o:[ox,oy,oz], sm:0|1, mods:[...] }
+//   v  = vertex positions in studs (object space), s = the Size the vertices were made for,
+//   o  = pivot used by the mirror modifier, sm = smooth shading.
+// ===================================================================
+const MESH = (() => {
+  const MAX_FACES = 40000;
+  const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+  const add = (a, b) => [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
+  const scl = (a, s) => [a[0] * s, a[1] * s, a[2] * s];
+  const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+  const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+  const len = (a) => Math.hypot(a[0], a[1], a[2]);
+  const norm = (a) => { const l = len(a); return l > 1e-12 ? [a[0] / l, a[1] / l, a[2] / l] : [0, 1, 0]; };
+  const lerp = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
+  const ekey = (a, b) => (a < b ? a + '_' + b : b + '_' + a);
+  const r4 = (x) => Math.round(x * 10000) / 10000;
+
+  function empty() { return { v: [], f: [], s: [1, 1, 1], o: [0, 0, 0], sm: 0, mods: [] }; }
+  function clone(m) { return { v: m.v.map((p) => p.slice()), f: m.f.map((f) => f.slice()), s: m.s.slice(), o: m.o.slice(), sm: m.sm ? 1 : 0, mods: JSON.parse(JSON.stringify(m.mods || [])) }; }
+  const pcache = new Map();
+  function parse(str) {
+    if (!str || typeof str !== 'string') return null;
+    const hit = pcache.get(str); if (hit) return hit;
+    let m;
+    try {
+      const j = JSON.parse(str); m = empty();
+      const v = Array.isArray(j.v) ? j.v : []; for (let i = 0; i + 2 < v.length; i += 3) m.v.push([+v[i] || 0, +v[i + 1] || 0, +v[i + 2] || 0]);
+      const n = m.v.length;
+      m.f = (Array.isArray(j.f) ? j.f : []).filter((f) => Array.isArray(f) && f.length >= 3 && f.every((i) => Number.isInteger(i) && i >= 0 && i < n)).slice(0, MAX_FACES);
+      if (Array.isArray(j.s) && j.s.length === 3) m.s = j.s.map((x) => Math.max(0.01, +x || 1));
+      if (Array.isArray(j.o) && j.o.length === 3) m.o = j.o.map((x) => +x || 0);
+      m.sm = j.sm ? 1 : 0; m.mods = cleanMods(j.mods);
+    } catch (_) { return null; }
+    if (pcache.size > 300) pcache.clear(); pcache.set(str, m); return m;
+  }
+  function cleanMods(list) {
+    const out = [];
+    for (const d of Array.isArray(list) ? list.slice(0, 8) : []) {
+      if (!d || typeof d !== 'object') continue; const on = d.on !== false;
+      if (d.type === 'mirror') out.push({ type: 'mirror', on, axis: [0, 1, 2].includes(d.axis) ? d.axis : 0, merge: d.merge !== false });
+      else if (d.type === 'array') out.push({ type: 'array', on, count: Math.max(1, Math.min(50, d.count | 0 || 2)), off: (Array.isArray(d.off) ? d.off : [4, 0, 0]).slice(0, 3).map((x) => Math.max(-1000, Math.min(1000, +x || 0))) });
+      else if (d.type === 'subsurf') out.push({ type: 'subsurf', on, levels: Math.max(1, Math.min(3, d.levels | 0 || 1)) });
+    }
+    return out;
+  }
+  function stringify(m) {
+    return JSON.stringify({ v: m.v.flatMap((p) => [r4(p[0]), r4(p[1]), r4(p[2])]), f: m.f, s: m.s.map(r4), o: m.o.map(r4), sm: m.sm ? 1 : 0, mods: cleanMods(m.mods) });
+  }
+
+  // ---------- geometry helpers ----------
+  function faceNormal(v, f) { // Newell's method: robust for any planar-ish polygon; length = 2*area
+    let x = 0, y = 0, z = 0;
+    for (let i = 0; i < f.length; i++) { const a = v[f[i]], b = v[f[(i + 1) % f.length]]; x += (a[1] - b[1]) * (a[2] + b[2]); y += (a[2] - b[2]) * (a[0] + b[0]); z += (a[0] - b[0]) * (a[1] + b[1]); }
+    return [x, y, z];
+  }
+  function faceCenter(v, f) { let c = [0, 0, 0]; for (const i of f) c = add(c, v[i]); return scl(c, 1 / f.length); }
+  function bbox(v) {
+    if (!v.length) return { min: [0, 0, 0], max: [0, 0, 0], c: [0, 0, 0], e: [0, 0, 0] };
+    const mn = [Infinity, Infinity, Infinity], mx = [-Infinity, -Infinity, -Infinity];
+    for (const p of v) for (let k = 0; k < 3; k++) { if (p[k] < mn[k]) mn[k] = p[k]; if (p[k] > mx[k]) mx[k] = p[k]; }
+    return { min: mn, max: mx, c: [(mn[0] + mx[0]) / 2, (mn[1] + mx[1]) / 2, (mn[2] + mx[2]) / 2], e: [mx[0] - mn[0], mx[1] - mn[1], mx[2] - mn[2]] };
+  }
+  function edges(m) { // key -> {a, b, faces:[fi]}
+    const E = new Map();
+    m.f.forEach((f, fi) => { for (let i = 0; i < f.length; i++) { const a = f[i], b = f[(i + 1) % f.length]; const k = ekey(a, b); let e = E.get(k); if (!e) { e = { a: Math.min(a, b), b: Math.max(a, b), faces: [] }; E.set(k, e); } e.faces.push(fi); } });
+    return E;
+  }
+  // remove unused vertices; returns old->new index map
+  function compact(m) {
+    const used = new Int32Array(m.v.length).fill(-1); const nv = []; // keeps the original order, so indices only shift when points are removed
+    for (const f of m.f) for (const i of f) used[i] = 0;
+    for (let i = 0; i < m.v.length; i++) if (used[i] === 0) { used[i] = nv.length; nv.push(m.v[i]); }
+    m.f = m.f.map((f) => f.map((i) => used[i])); m.v = nv; return used;
+  }
+  // drop repeated corners and faces that collapsed to fewer than 3 corners
+  function cleanFaces(m) {
+    const out = [];
+    for (const f of m.f) { const g = []; for (const i of f) if (g[g.length - 1] !== i) g.push(i); while (g.length > 1 && g[0] === g[g.length - 1]) g.pop(); if (new Set(g).size >= 3) out.push(g); }
+    m.f = out;
+  }
+  function mergeByDistance(m, eps = 0.001, only) {
+    const map = new Int32Array(m.v.length); const grid = new Map(); let merged = 0;
+    const key = (p) => Math.round(p[0] / eps) + ',' + Math.round(p[1] / eps) + ',' + Math.round(p[2] / eps);
+    for (let i = 0; i < m.v.length; i++) {
+      map[i] = i; if (only && !only.has(i)) continue;
+      const k = key(m.v[i]); const j = grid.get(k);
+      if (j !== undefined) { map[i] = j; merged++; } else grid.set(k, i);
+    }
+    m.f = m.f.map((f) => f.map((i) => map[i])); cleanFaces(m); compact(m); return merged;
+  }
+  // make all faces wind the same way, and point outward on closed parts
+  function orient(m) {
+    const n = m.f.length; if (!n) return;
+    const dir = new Map(); // "a>b" -> face
+    const done = new Uint8Array(n);
+    const adj = new Map(); m.f.forEach((f, fi) => { for (let i = 0; i < f.length; i++) { const k = ekey(f[i], f[(i + 1) % f.length]); if (!adj.has(k)) adj.set(k, []); adj.get(k).push(fi); } });
+    for (let s = 0; s < n; s++) {
+      if (done[s]) continue; const comp = [s]; done[s] = 1; const q = [s];
+      while (q.length) {
+        const fi = q.pop(); const f = m.f[fi];
+        for (let i = 0; i < f.length; i++) {
+          const a = f[i], b = f[(i + 1) % f.length];
+          for (const gi of adj.get(ekey(a, b))) {
+            if (gi === fi || done[gi]) continue; const g = m.f[gi];
+            let same = false; for (let j = 0; j < g.length; j++) if (g[j] === a && g[(j + 1) % g.length] === b) same = true;
+            if (same) g.reverse();
+            done[gi] = 1; comp.push(gi); q.push(gi);
+          }
+        }
+      }
+      let vol = 0; for (const fi of comp) { const f = m.f[fi]; const p0 = m.v[f[0]]; for (let i = 1; i + 1 < f.length; i++) vol += dot(p0, cross(m.v[f[i]], m.v[f[i + 1]])); }
+      if (vol < -1e-9) for (const fi of comp) m.f[fi].reverse();
+    }
+    dir.clear();
+  }
+  function translate(m, d) { m.v = m.v.map((p) => add(p, d)); }
+
+  // ---------- primitives (studs, centered on 0) ----------
+  const prim = {
+    cube(sx = 4, sy = 4, sz = 4) {
+      const m = empty(); for (let i = 0; i < 8; i++) m.v.push([(i & 1 ? 0.5 : -0.5) * sx, (i & 2 ? 0.5 : -0.5) * sy, (i & 4 ? 0.5 : -0.5) * sz]);
+      m.f = [[0, 4, 6, 2], [1, 3, 7, 5], [0, 1, 5, 4], [2, 6, 7, 3], [0, 2, 3, 1], [4, 5, 7, 6]]; orient(m); return m;
+    },
+    plane(w = 8, d = 8) { return prim.grid(w, d, 1); },
+    grid(w = 8, d = 8, n = 6) {
+      const m = empty(); n = Math.max(1, Math.min(64, n | 0));
+      for (let j = 0; j <= n; j++) for (let i = 0; i <= n; i++) m.v.push([(i / n - 0.5) * w, 0, (j / n - 0.5) * d]);
+      for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { const a = j * (n + 1) + i; m.f.push([a, a + n + 1, a + n + 2, a + 1]); }
+      fixUp(m); return m;
+    },
+    circle(r = 3, n = 16) { const m = empty(); for (let i = 0; i < n; i++) { const t = i / n * Math.PI * 2; m.v.push([Math.cos(t) * r, 0, Math.sin(t) * r]); } m.f = [[...Array(n).keys()]]; fixUp(m); return m; },
+    cylinder(r = 2, h = 4, n = 16) {
+      const m = empty(); for (const y of [-h / 2, h / 2]) for (let i = 0; i < n; i++) { const t = i / n * Math.PI * 2; m.v.push([Math.cos(t) * r, y, Math.sin(t) * r]); }
+      for (let i = 0; i < n; i++) { const j = (i + 1) % n; m.f.push([i, j, n + j, n + i]); }
+      m.f.push([...Array(n).keys()]); m.f.push([...Array(n).keys()].map((i) => n + i)); orient(m); return m;
+    },
+    cone(r = 2, h = 4, n = 16) {
+      const m = empty(); for (let i = 0; i < n; i++) { const t = i / n * Math.PI * 2; m.v.push([Math.cos(t) * r, -h / 2, Math.sin(t) * r]); }
+      m.v.push([0, h / 2, 0]); for (let i = 0; i < n; i++) m.f.push([i, (i + 1) % n, n]); m.f.push([...Array(n).keys()]); orient(m); return m;
+    },
+    sphere(r = 2, seg = 16, rings = 10) {
+      const m = empty(); m.v.push([0, -r, 0]);
+      for (let j = 1; j < rings; j++) { const ph = -Math.PI / 2 + j / rings * Math.PI; for (let i = 0; i < seg; i++) { const t = i / seg * Math.PI * 2; m.v.push([Math.cos(t) * Math.cos(ph) * r, Math.sin(ph) * r, Math.sin(t) * Math.cos(ph) * r]); } }
+      m.v.push([0, r, 0]); const top = m.v.length - 1; const ring = (j, i) => 1 + (j - 1) * seg + ((i % seg) + seg) % seg;
+      for (let i = 0; i < seg; i++) m.f.push([0, ring(1, i), ring(1, i + 1)]);
+      for (let j = 1; j < rings - 1; j++) for (let i = 0; i < seg; i++) m.f.push([ring(j, i), ring(j + 1, i), ring(j + 1, i + 1), ring(j, i + 1)]);
+      for (let i = 0; i < seg; i++) m.f.push([ring(rings - 1, i), top, ring(rings - 1, i + 1)]);
+      orient(m); return m;
+    },
+    torus(R = 3, r = 1, seg = 24, ts = 12) {
+      const m = empty();
+      for (let i = 0; i < seg; i++) { const u = i / seg * Math.PI * 2; for (let j = 0; j < ts; j++) { const w = j / ts * Math.PI * 2; m.v.push([(R + r * Math.cos(w)) * Math.cos(u), r * Math.sin(w), (R + r * Math.cos(w)) * Math.sin(u)]); } }
+      for (let i = 0; i < seg; i++) for (let j = 0; j < ts; j++) { const a = i * ts + j, b = ((i + 1) % seg) * ts + j, c = ((i + 1) % seg) * ts + (j + 1) % ts, d = i * ts + (j + 1) % ts; m.f.push([a, d, c, b]); }
+      orient(m); return m;
+    },
+    wedge(sx = 4, sy = 4, sz = 4) { // like a Roblox wedge: slope goes up toward -Z
+      const m = empty(); const x = sx / 2, y = sy / 2, z = sz / 2;
+      m.v = [[-x, -y, -z], [x, -y, -z], [x, -y, z], [-x, -y, z], [-x, y, -z], [x, y, -z]];
+      m.f = [[0, 1, 2, 3], [0, 4, 5, 1], [3, 2, 5, 4], [0, 3, 4], [1, 5, 2]]; orient(m); return m;
+    },
+  };
+  function fixUp(m) { for (const f of m.f) if (faceNormal(m.v, f)[1] < 0) f.reverse(); }
+
+  // a Part (block, ball, cylinder, wedge) as a mesh in its own object space, sized to the part
+  function fromPart(shape, size) {
+    const s = [size.x, size.y, size.z];
+    if (shape === 'Ball') { const d = Math.min(...s); return prim.sphere(d / 2, 20, 12); }
+    if (shape === 'Cylinder') { const d = Math.min(s[1], s[2]); const m = prim.cylinder(d / 2, s[0], 20); m.v = m.v.map((p) => [p[1], p[0], p[2]]); orient(m); return m; }
+    if (shape === 'Wedge' || shape === 'CornerWedge') return prim.wedge(...s);
+    return prim.cube(...s);
+  }
+
+  // ---------- modifiers ----------
+  function mirror(m, axis, center, merge) {
+    const n = m.v.length; const out = { v: m.v.map((p) => p.slice()), f: m.f.map((f) => f.slice()) };
+    const map = new Int32Array(n);
+    for (let i = 0; i < n; i++) {
+      const p = m.v[i]; if (merge && Math.abs(p[axis] - center) < 0.002) { map[i] = i; continue; }
+      const q = p.slice(); q[axis] = 2 * center - p[axis]; map[i] = out.v.length; out.v.push(q);
+    }
+    for (const f of m.f) { const g = f.map((i) => map[i]).reverse(); if (g.every((i, k) => i === f[f.length - 1 - k])) continue; out.f.push(g); }
+    return out;
+  }
+  function arrayMod(m, count, off) {
+    const out = { v: [], f: [] };
+    for (let c = 0; c < count; c++) { const base = out.v.length; for (const p of m.v) out.v.push([p[0] + off[0] * c, p[1] + off[1] * c, p[2] + off[2] * c]); for (const f of m.f) out.f.push(f.map((i) => i + base)); }
+    return out;
+  }
+  // Catmull-Clark subdivision (handles borders and any polygon)
+  function catmullClark(m) {
+    const v = m.v, F = m.f; const E = edges(m);
+    const fp = F.map((f) => faceCenter(v, f));
+    const out = { v: [], f: [] };
+    const vIdx = new Int32Array(v.length).fill(-1);
+    const vf = v.map(() => []), ve = v.map(() => []);
+    F.forEach((f, fi) => f.forEach((i) => vf[i].push(fi)));
+    for (const [k, e] of E) { ve[e.a].push(k); ve[e.b].push(k); }
+    // new vertex points
+    for (let i = 0; i < v.length; i++) {
+      if (!vf[i].length) continue; const P = v[i];
+      const border = ve[i].filter((k) => E.get(k).faces.length < 2);
+      let np;
+      if (border.length) {
+        if (border.length === 2) { let s = scl(P, 6); for (const k of border) { const e = E.get(k); s = add(s, v[e.a === i ? e.b : e.a]); } np = scl(s, 1 / 8); } else np = P.slice();
+      } else {
+        const nF = vf[i].length; let Fa = [0, 0, 0]; for (const fi of vf[i]) Fa = add(Fa, fp[fi]); Fa = scl(Fa, 1 / nF);
+        let Ra = [0, 0, 0]; for (const k of ve[i]) { const e = E.get(k); Ra = add(Ra, lerp(v[e.a], v[e.b], 0.5)); } Ra = scl(Ra, 1 / ve[i].length);
+        const n = ve[i].length; np = scl(add(add(Fa, scl(Ra, 2)), scl(P, n - 3)), 1 / n);
+      }
+      vIdx[i] = out.v.length; out.v.push(np);
+    }
+    const eIdx = new Map();
+    for (const [k, e] of E) {
+      let p; if (e.faces.length === 2) p = scl(add(add(v[e.a], v[e.b]), add(fp[e.faces[0]], fp[e.faces[1]])), 0.25); else p = lerp(v[e.a], v[e.b], 0.5);
+      eIdx.set(k, out.v.length); out.v.push(p);
+    }
+    F.forEach((f, fi) => {
+      const c = out.v.length; out.v.push(fp[fi]); const n = f.length;
+      for (let i = 0; i < n; i++) { const a = f[i], nx = f[(i + 1) % n], pv = f[(i - 1 + n) % n]; out.f.push([vIdx[a], eIdx.get(ekey(a, nx)), c, eIdx.get(ekey(pv, a))]); }
+    });
+    return out;
+  }
+  // evaluated mesh: base mesh with every enabled modifier applied
+  const ecache = new Map();
+  function evaluate(m, str) {
+    if (str && ecache.has(str)) return ecache.get(str);
+    let cur = { v: m.v, f: m.f };
+    for (const d of m.mods || []) {
+      if (d.on === false) continue;
+      if (d.type === 'mirror') cur = mirror(cur, d.axis, m.o[d.axis] || 0, d.merge);
+      else if (d.type === 'array') cur = arrayMod(cur, d.count, d.off);
+      else if (d.type === 'subsurf') for (let l = 0; l < d.levels; l++) { const est = cur.f.reduce((s, f) => s + f.length, 0); if (est > MAX_FACES) break; cur = catmullClark(cur); }
+    }
+    if (str) { if (ecache.size > 120) ecache.clear(); ecache.set(str, cur); }
+    return cur;
+  }
+
+  // ---------- render arrays (positions normalised by s, so the part's Size scales the mesh) ----------
+  function renderData(m, str) {
+    const e = evaluate(m, str); const s = m.s; const P = [], N = [], I = [];
+    if (m.sm) {
+      const vn = e.v.map(() => [0, 0, 0]);
+      for (const f of e.f) { const n = faceNormal(e.v, f); for (const i of f) { vn[i][0] += n[0]; vn[i][1] += n[1]; vn[i][2] += n[2]; } }
+      for (let i = 0; i < e.v.length; i++) { const p = e.v[i]; P.push(p[0] / s[0], p[1] / s[1], p[2] / s[2]); const n = norm(vn[i]); N.push(n[0], n[1], n[2]); }
+      for (const f of e.f) for (let i = 1; i + 1 < f.length; i++) I.push(f[0], f[i], f[i + 1]);
+    } else {
+      for (const f of e.f) {
+        const n = norm(faceNormal(e.v, f)); const base = P.length / 3;
+        for (const i of f) { const p = e.v[i]; P.push(p[0] / s[0], p[1] / s[1], p[2] / s[2]); N.push(n[0], n[1], n[2]); }
+        for (let i = 1; i + 1 < f.length; i++) I.push(base, base + i, base + i + 1);
+      }
+    }
+    return { P, N, I, big: P.length / 3 > 65535 };
+  }
+
+  // ---------- picking: ray (world) against a MeshPart; t is in the same units as the given ray ----------
+  function rayHit(o, d, pos, rot, size, str) {
+    const m = parse(str); if (!m || !m.f.length) return null; const e = evaluate(m, str);
+    const mt = [rot[0], rot[3], rot[6], rot[1], rot[4], rot[7], rot[2], rot[5], rot[8]];
+    const ap = (M, x) => [M[0] * x[0] + M[1] * x[1] + M[2] * x[2], M[3] * x[0] + M[4] * x[1] + M[5] * x[2], M[6] * x[0] + M[7] * x[1] + M[8] * x[2]];
+    const k = [m.s[0] / size.x, m.s[1] / size.y, m.s[2] / size.z];
+    const lo = ap(mt, [o.x - pos.x, o.y - pos.y, o.z - pos.z]), ld = ap(mt, [d.x, d.y, d.z]);
+    const O = [lo[0] * k[0], lo[1] * k[1], lo[2] * k[2]], D = [ld[0] * k[0], ld[1] * k[1], ld[2] * k[2]];
+    let best = null;
+    for (let fi = 0; fi < e.f.length; fi++) {
+      const f = e.f[fi];
+      for (let i = 1; i + 1 < f.length; i++) {
+        const t = rayTri(O, D, e.v[f[0]], e.v[f[i]], e.v[f[i + 1]]);
+        if (t !== null && t > 1e-6 && (!best || t < best.t)) best = { t, fi };
+      }
+    }
+    if (!best) return null;
+    let n = norm(faceNormal(e.v, e.f[best.fi])); n = [n[0] * k[0], n[1] * k[1], n[2] * k[2]];
+    const wn = norm([rot[0] * n[0] + rot[1] * n[1] + rot[2] * n[2], rot[3] * n[0] + rot[4] * n[1] + rot[5] * n[2], rot[6] * n[0] + rot[7] * n[1] + rot[8] * n[2]]);
+    return { t: best.t, normal: wn, face: best.fi };
+  }
+  function rayTri(o, d, a, b, c) { // Moller-Trumbore, double sided
+    const e1 = sub(b, a), e2 = sub(c, a); const p = cross(d, e2); const det = dot(e1, p); if (Math.abs(det) < 1e-12) return null;
+    const inv = 1 / det; const tv = sub(o, a); const u = dot(tv, p) * inv; if (u < 0 || u > 1) return null;
+    const q = cross(tv, e1); const w = dot(d, q) * inv; if (w < 0 || u + w > 1) return null;
+    return dot(e2, q) * inv;
+  }
+
+  // ---------- booleans (BSP CSG on world-space meshes) ----------
+  const CEPS = 1e-5; const work = { n: 0 };
+  class Plane { constructor(n, w) { this.n = n; this.w = w; } clone() { return new Plane(this.n.slice(), this.w); } flip() { this.n = scl(this.n, -1); this.w = -this.w; } }
+  class Poly {
+    constructor(verts, plane) { this.verts = verts; this.plane = plane || Poly.planeOf(verts); }
+    static planeOf(vs) { const n = norm(faceNormal(vs, vs.map((_, i) => i))); return new Plane(n, dot(n, vs[0])); }
+    clone() { return new Poly(this.verts.map((p) => p.slice()), this.plane.clone()); }
+    flip() { this.verts.reverse(); this.plane.flip(); }
+  }
+  function splitPoly(pl, poly, cf, cb, f, b) {
+    const COP = 0, FR = 1, BK = 2, SP = 3; let type = 0; const types = [];
+    for (const v of poly.verts) { const t = dot(pl.n, v) - pl.w; const ty = t < -CEPS ? BK : t > CEPS ? FR : COP; type |= ty; types.push(ty); }
+    if (type === COP) (dot(pl.n, poly.plane.n) > 0 ? cf : cb).push(poly);
+    else if (type === FR) f.push(poly);
+    else if (type === BK) b.push(poly);
+    else {
+      const fv = [], bv = []; const n = poly.verts.length;
+      for (let i = 0; i < n; i++) {
+        const j = (i + 1) % n; const ti = types[i], tj = types[j]; const vi = poly.verts[i], vj = poly.verts[j];
+        if (ti !== BK) fv.push(vi); if (ti !== FR) bv.push(ti !== BK ? vi.slice() : vi);
+        if ((ti | tj) === SP) { const t = (pl.w - dot(pl.n, vi)) / dot(pl.n, sub(vj, vi)); const v = lerp(vi, vj, t); fv.push(v); bv.push(v.slice()); }
+      }
+      if (fv.length >= 3) f.push(new Poly(fv, poly.plane.clone())); if (bv.length >= 3) b.push(new Poly(bv, poly.plane.clone()));
+    }
+  }
+  class Node {
+    constructor(polys) { this.plane = null; this.front = null; this.back = null; this.polys = []; if (polys) this.build(polys); }
+    clone() { const n = new Node(); n.plane = this.plane && this.plane.clone(); n.front = this.front && this.front.clone(); n.back = this.back && this.back.clone(); n.polys = this.polys.map((p) => p.clone()); return n; }
+    invert() { for (const p of this.polys) p.flip(); if (this.plane) this.plane.flip(); if (this.front) this.front.invert(); if (this.back) this.back.invert(); const t = this.front; this.front = this.back; this.back = t; }
+    clipPolys(polys) { if (!this.plane) return polys.slice(); let f = [], b = []; for (const p of polys) splitPoly(this.plane, p, f, b, f, b); if (this.front) f = this.front.clipPolys(f); b = this.back ? this.back.clipPolys(b) : []; return f.concat(b); }
+    clipTo(bsp) { this.polys = bsp.clipPolys(this.polys); if (this.front) this.front.clipTo(bsp); if (this.back) this.back.clipTo(bsp); }
+    allPolys() { let p = this.polys.slice(); if (this.front) p = p.concat(this.front.allPolys()); if (this.back) p = p.concat(this.back.allPolys()); return p; }
+    build(polys) {
+      // iterative to avoid deep recursion on big meshes
+      const stack = [[this, polys]];
+      while (stack.length) {
+        const [node, list] = stack.pop(); if (!list.length) continue;
+        let i0 = 0; if (!node.plane) { node.plane = list[0].plane.clone(); node.polys.push(list[0]); i0 = 1; } // the first polygon always belongs to its own plane
+        const f = [], b = []; for (let i = i0; i < list.length; i++) { if (++work.n > 3e6) throw new Error('This shape is too complex to combine. Try simpler shapes.'); splitPoly(node.plane, list[i], node.polys, node.polys, f, b); }
+        if (f.length) { if (!node.front) node.front = new Node(); stack.push([node.front, f]); }
+        if (b.length) { if (!node.back) node.back = new Node(); stack.push([node.back, b]); }
+      }
+    }
+  }
+  const toPolys = (wm) => wm.f.filter((f) => len(faceNormal(wm.v, f)) > 1e-9).flatMap((f) => convexParts(wm.v, f).map((vs) => new Poly(vs)));
+  function convexParts(v, f) { // triangulate non-quads that may be concave; keep quads/tris as they are
+    if (f.length <= 4) return [f.map((i) => v[i].slice())];
+    const out = []; for (let i = 1; i + 1 < f.length; i++) out.push([v[f[0]].slice(), v[f[i]].slice(), v[f[i + 1]].slice()]); return out;
+  }
+  function fromPolys(polys) {
+    const m = empty(); const idx = new Map();
+    const vid = (p) => { const k = Math.round(p[0] * 1e4) + ',' + Math.round(p[1] * 1e4) + ',' + Math.round(p[2] * 1e4); let i = idx.get(k); if (i === undefined) { i = m.v.length; idx.set(k, i); m.v.push(p.slice()); } return i; };
+    for (const p of polys) { const f = p.verts.map(vid); m.f.push(f); }
+    cleanFaces(m); compact(m); return m;
+  }
+  function boolean(op, A, B) { // A, B: world meshes {v, f}. op: union | subtract | intersect
+    work.n = 0;
+    const a = new Node(toPolys(A)), b = new Node(toPolys(B));
+    if (op === 'union') { a.clipTo(b); b.clipTo(a); b.invert(); b.clipTo(a); b.invert(); a.build(b.allPolys()); }
+    else if (op === 'subtract') { a.invert(); a.clipTo(b); b.clipTo(a); b.invert(); b.clipTo(a); b.invert(); a.build(b.allPolys()); a.invert(); }
+    else { a.invert(); b.clipTo(a); b.invert(); a.clipTo(b); b.clipTo(a); a.build(b.allPolys()); a.invert(); }
+    const out = fromPolys(a.allPolys()); if (out.f.length > MAX_FACES) throw new Error('The result is too detailed (over ' + MAX_FACES + ' faces).'); return out;
+  }
+
+  // ---------- OBJ ----------
+  function toOBJ(list) { // list: [{name, v:[[x,y,z]], f}]
+    const lines = ['# Exported from Nemzz Studio']; let base = 1;
+    for (const o of list) { lines.push('o ' + String(o.name || 'Mesh').replace(/\s+/g, '_')); for (const p of o.v) lines.push('v ' + p.map((x) => +x.toFixed(5)).join(' ')); for (const f of o.f) lines.push('f ' + f.map((i) => i + base).join(' ')); base += o.v.length; }
+    return lines.join('\n') + '\n';
+  }
+  function fromOBJ(text) {
+    const m = empty(); const lines = String(text).split(/\r?\n/);
+    for (const ln of lines) {
+      const t = ln.trim().split(/\s+/);
+      if (t[0] === 'v' && t.length >= 4) m.v.push([+t[1] || 0, +t[2] || 0, +t[3] || 0]);
+      else if (t[0] === 'f' && t.length >= 4) {
+        const f = t.slice(1).map((s) => { let i = parseInt(s.split('/')[0], 10); if (i < 0) i = m.v.length + i; else i -= 1; return i; });
+        if (f.every((i) => Number.isInteger(i) && i >= 0 && i < m.v.length)) m.f.push(f);
+        if (m.f.length > MAX_FACES) throw new Error('This model has more than ' + MAX_FACES + ' faces. Try a simpler one.');
+      }
+    }
+    if (!m.f.length) throw new Error('No faces found. The file must be a .obj model with "v" and "f" lines.');
+    cleanFaces(m); compact(m); return m;
+  }
+
+  return { MAX_FACES, empty, clone, parse, stringify, cleanMods, faceNormal, faceCenter, bbox, edges, ekey, compact, cleanFaces, mergeByDistance, orient, translate, prim, fromPart, mirror, arrayMod, catmullClark, evaluate, renderData, rayHit, rayTri, boolean, toOBJ, fromOBJ, vec: { sub, add, scl, dot, cross, len, norm, lerp } };
+})();
+
+// ===================================================================
 // WORLD: holds the DataModel and (in play mode) runs scripts, physics, tweens
 // ===================================================================
 const NIL = { nil: true }; // marks a virtual property whose value is nil
 const partRot = (p) => { if (!p._m || p._mo !== p.p.Orientation) { p._m = M3.fromOrientation(p.p.Orientation); p._mo = p.p.Orientation; } return p._m; };
 const partCF = (p) => new CF(p.p.Position, partRot(p).slice());
-const PART_CLASSES = new Set(['Part', 'SpawnLocation', 'TrussPart', 'Seat', 'VehicleSeat']);
+const PART_CLASSES = new Set(['Part', 'MeshPart', 'SpawnLocation', 'TrussPart', 'Seat', 'VehicleSeat']);
 const isPart = (i) => PART_CLASSES.has(i.ClassName);
 function partAABB(p) { // world-space AABB of a (rotated) part
   const m = partRot(p), s = p.p.Size, c = p.p.Position;
@@ -9214,7 +10490,8 @@ class World {
     let best = null;
     for (const p of this.parts) {
       if (filter && !filter(p)) continue;
-      const h = rayPart(o, dir, p);
+      let h = rayPart(o, dir, p);
+      if (h && p.ClassName === 'MeshPart' && p.p.MeshData) h = MESH.rayHit(o, dir, p.p.Position, partRot(p), p.p.Size, p.p.MeshData);
       if (h && h.t <= len && (!best || h.t < best.t)) best = { t: h.t, normal: h.normal, part: p };
     }
     if (!best) return null;
@@ -10985,7 +12262,23 @@ function createRenderer(canvas) {
     }
     gl.activeTexture(gl.TEXTURE0);
   };
-  const partMesh = (p) => { if (p.ClassName !== 'Part') return meshes.Block; return meshes[p.p.Shape] || meshes.Block; };
+  // MeshPart geometry, built on demand and cached by its MeshData text
+  const dyn = new Map(); let dynUse = 0;
+  function dynMesh(str) {
+    let d = dyn.get(str); if (d) { d.used = ++dynUse; return d; }
+    const m = MESH.parse(str); if (!m || !m.f.length) return null;
+    const r = MESH.renderData(m, str);
+    const vao = gl.createVertexArray(); gl.bindVertexArray(vao);
+    const vb = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, vb); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(r.P), gl.STATIC_DRAW); gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 0, 0);
+    const nb = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, nb); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(r.N), gl.STATIC_DRAW); gl.enableVertexAttribArray(1); gl.vertexAttribPointer(1, 3, gl.FLOAT, false, 0, 0);
+    const ib = gl.createBuffer(); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, ib); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, r.big ? new Uint32Array(r.I) : new Uint16Array(r.I), gl.STATIC_DRAW);
+    gl.bindVertexArray(null);
+    d = { vao, count: r.I.length, indexed: true, it: r.big ? gl.UNSIGNED_INT : gl.UNSIGNED_SHORT, dyn: true, bufs: [vb, nb, ib], used: ++dynUse };
+    dyn.set(str, d);
+    if (dyn.size > 96) { const old = [...dyn.entries()].sort((a, b) => a[1].used - b[1].used).slice(0, 32); for (const [k, o] of old) { gl.deleteVertexArray(o.vao); o.bufs.forEach((b) => gl.deleteBuffer(b)); dyn.delete(k); } }
+    return d;
+  }
+  const partMesh = (p) => { if (p.ClassName === 'MeshPart') return (p.p.MeshData && dynMesh(p.p.MeshData)) || meshes.Block; if (p.ClassName !== 'Part') return meshes.Block; return meshes[p.p.Shape] || meshes.Block; };
   const partSize = (p) => { const s = p.p.Size; if (p.ClassName === 'Part' && p.p.Shape === 'Ball') { const d = Math.min(s.x, s.y, s.z); return new V3(d, d, d); } if (p.ClassName === 'Part' && p.p.Shape === 'Cylinder') { const d = Math.min(s.y, s.z); return new V3(s.x, d, d); } return s; };
   const modelOf = (p) => { if (p._dirty || !p._model) { p._model = Mat4.model(partRot(p), p.p.Position, partSize(p)); p._dirty = false; } return p._model; };
 
@@ -11014,7 +12307,7 @@ function createRenderer(canvas) {
       gl.bindFramebuffer(gl.FRAMEBUFFER, shadowFB); gl.viewport(0, 0, SM, SM); gl.clear(gl.DEPTH_BUFFER_BIT); gl.enable(gl.DEPTH_TEST); gl.disable(gl.BLEND);
       gl.enable(gl.POLYGON_OFFSET_FILL); gl.polygonOffset(2, 4); gl.disable(gl.CULL_FACE);
       gl.useProgram(progDepth.p); gl.uniformMatrix4fv(progDepth.u.uVP, false, lvp);
-      for (const p of parts) { if (!p.p.CastShadow) continue; const m = partMesh(p); gl.bindVertexArray(m.vao); gl.uniformMatrix4fv(progDepth.u.uModel, false, modelOf(p)); gl.drawElements(gl.TRIANGLES, m.count, gl.UNSIGNED_SHORT, 0); }
+      for (const p of parts) { if (!p.p.CastShadow) continue; const m = partMesh(p); gl.bindVertexArray(m.vao); gl.uniformMatrix4fv(progDepth.u.uModel, false, modelOf(p)); if (m.dyn) gl.disable(gl.CULL_FACE); gl.drawElements(gl.TRIANGLES, m.count, m.it || gl.UNSIGNED_SHORT, 0); if (m.dyn) gl.enable(gl.CULL_FACE); }
       gl.disable(gl.POLYGON_OFFSET_FILL); gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     }
     gl.viewport(0, 0, W, H); gl.clearColor(0, 0, 0, 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
@@ -11055,7 +12348,9 @@ function createRenderer(canvas) {
       gl.uniform1i(u.uUnlit, 0); gl.uniform1i(u.uTruss, p.ClassName === 'TrussPart' ? 1 : 0);
       if (p._tex && p._texRects && m === meshes.Block) { bindTex(p._tex); gl.uniform1i(u.uTexOn, 1); gl.uniform4fv(u.uRect, p._texRects.flat()); gl.uniform3f(u.uSizeT, s.x, s.y, s.z); }
       else gl.uniform1i(u.uTexOn, 0);
-      gl.drawElements(gl.TRIANGLES, m.count, gl.UNSIGNED_SHORT, 0);
+      if (m.dyn) { gl.uniform1i(u.uStuds, 0); gl.disable(gl.CULL_FACE); }
+      gl.drawElements(gl.TRIANGLES, m.count, m.it || gl.UNSIGNED_SHORT, 0);
+      if (m.dyn) gl.enable(gl.CULL_FACE);
     };
     gl.disable(gl.BLEND);
     for (const p of parts) drawPart(p);
@@ -11072,7 +12367,7 @@ function createRenderer(canvas) {
       for (const hl of world.highlights) {
         if (!hl.p.Enabled || !hl.parent) continue; const list = partsIn(hl.parent);
         gl.depthFunc(gl.ALWAYS); gl.depthMask(false);
-        for (const p of list) { const m = partMesh(p); gl.bindVertexArray(m.vao); gl.uniformMatrix4fv(progFlat.u.uModel, false, modelOf(p)); const c = hl.p.FillColor; gl.uniform4f(progFlat.u.uColor, c.r, c.g, c.b, (1 - hl.p.FillTransparency) * 0.6); gl.drawElements(gl.TRIANGLES, m.count, gl.UNSIGNED_SHORT, 0);
+        for (const p of list) { const m = partMesh(p); gl.bindVertexArray(m.vao); gl.uniformMatrix4fv(progFlat.u.uModel, false, modelOf(p)); const c = hl.p.FillColor; gl.uniform4f(progFlat.u.uColor, c.r, c.g, c.b, (1 - hl.p.FillTransparency) * 0.6); gl.drawElements(gl.TRIANGLES, m.count, m.it || gl.UNSIGNED_SHORT, 0);
           gl.bindVertexArray(meshes.Lines.vao); const oc = hl.p.OutlineColor; gl.uniform4f(progFlat.u.uColor, oc.r, oc.g, oc.b, 1); gl.drawArrays(gl.LINES, 0, meshes.Lines.count); }
         gl.depthFunc(gl.LEQUAL); gl.depthMask(true);
       }
@@ -11128,6 +12423,17 @@ function createRenderer(canvas) {
     for (const [x, y, w, hh] of feat) { const p = base.point(new V3(x, y, -0.5)); gl.uniform3f(u.uSize, w, hh, 0.04); gl.uniformMatrix4fv(u.uModel, false, Mat4.model(m, p, new V3(w, hh, 0.04))); gl.drawElements(gl.TRIANGLES, meshes.Block.count, gl.UNSIGNED_SHORT, 0); }
   }
   // flat helpers for gizmos/selection
+  const dynVao = gl.createVertexArray(); const dynBuf = gl.createBuffer();
+  gl.bindVertexArray(dynVao); gl.bindBuffer(gl.ARRAY_BUFFER, dynBuf); gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 0, 0); gl.bindVertexArray(null);
+  function drawDyn(mode, data, color, onTop) {
+    if (!data || data.length < 3) return;
+    gl.useProgram(progFlat.p); gl.uniformMatrix4fv(progFlat.u.uVP, false, viewInfo.vp); gl.uniform1i(progFlat.u.uShade, 0);
+    gl.uniformMatrix4fv(progFlat.u.uModel, false, Mat4.model(M3.I(), V3.ZERO, new V3(1, 1, 1))); gl.uniform4f(progFlat.u.uColor, ...color);
+    gl.bindVertexArray(dynVao); gl.bindBuffer(gl.ARRAY_BUFFER, dynBuf); gl.bufferData(gl.ARRAY_BUFFER, data, gl.DYNAMIC_DRAW); gl.vertexAttrib3f(1, 0, 1, 0);
+    if (onTop) gl.disable(gl.DEPTH_TEST); gl.disable(gl.CULL_FACE); const blend = color[3] < 1; if (blend) { gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(false); }
+    gl.drawArrays(mode, 0, data.length / 3);
+    if (blend) { gl.depthMask(true); } gl.enable(gl.DEPTH_TEST); gl.enable(gl.CULL_FACE); gl.bindVertexArray(null);
+  }
   const api = {
     box(p, color, inflate = 0.06) { gl.useProgram(progFlat.p); gl.uniformMatrix4fv(progFlat.u.uVP, false, viewInfo.vp); gl.uniform1i(progFlat.u.uShade, 0); const s = p.p.Size; gl.bindVertexArray(meshes.Lines.vao); gl.uniformMatrix4fv(progFlat.u.uModel, false, Mat4.model(partRot(p), p.p.Position, new V3(s.x + inflate, s.y + inflate, s.z + inflate))); gl.uniform4f(progFlat.u.uColor, ...color); gl.drawArrays(gl.LINES, 0, meshes.Lines.count); },
     aabb(center, size, color) { gl.useProgram(progFlat.p); gl.uniformMatrix4fv(progFlat.u.uVP, false, viewInfo.vp); gl.uniform1i(progFlat.u.uShade, 0); gl.bindVertexArray(meshes.Lines.vao); gl.uniformMatrix4fv(progFlat.u.uModel, false, Mat4.model(M3.I(), center, size)); gl.uniform4f(progFlat.u.uColor, ...color); gl.drawArrays(gl.LINES, 0, meshes.Lines.count); },
@@ -11138,6 +12444,9 @@ function createRenderer(canvas) {
       gl.drawElements(gl.TRIANGLES, m.count, gl.UNSIGNED_SHORT, 0);
       gl.enable(gl.DEPTH_TEST); gl.enable(gl.CULL_FACE);
     },
+    // free-form lines / triangles in world space (for the mesh editor). data = Float32Array of xyz
+    lines(data, color, onTop = false) { drawDyn(gl.LINES, data, color, onTop); },
+    tris(data, color, onTop = false) { drawDyn(gl.TRIANGLES, data, color, onTop); },
     grid(center, size, step, color) {
       gl.useProgram(progFlat.p); gl.uniformMatrix4fv(progFlat.u.uVP, false, viewInfo.vp); gl.uniform1i(progFlat.u.uShade, 0);
       gl.bindVertexArray(meshes.Lines.vao); gl.uniform4f(progFlat.u.uColor, ...color);
@@ -11895,7 +13204,7 @@ function createEditor(host, data, cb = {}) {
   load(data);
   const snapshot = () => JSON.stringify(serializeDataModel(ed.world.S));
   ed.snapshot = snapshot;
-  ed.project = (v) => renderer.project(v);
+  ed.project = (v) => renderer.project(v); ed.ray = (x, y) => renderer.ray(x, y);
   ed.serialize = () => serializeDataModel(ed.world.S);
   ed.checkpoint = () => { ed.undo.push(snapshot()); if (ed.undo.length > 80) ed.undo.shift(); ed.redo = []; ed.dirty = true; if (cb.onDirty) cb.onDirty(); };
   const pathOf = (i) => i.fullName();
@@ -12176,6 +13485,7 @@ function createEditor(host, data, cb = {}) {
         for (const i of ed.sel) { for (const p of partsIn(i)) api.box(p, [0.2, 0.62, 1, 1]); }
         if (hovered && !ed.sel.has(hovered) && !drag) api.box(hovered, [0.55, 0.8, 1, 0.8]);
         if (ed.animOverlay) { try { ed.animOverlay(api); } catch (_) { /* ignore */ } }
+        if (ed.modelOverlay) { try { ed.modelOverlay(api); } catch (e) { console.warn(e); } }
         if (ed.showGrid) api.grid(new V3(Math.round(ed.cam.focus.x / 4) * 4, 0.02, Math.round(ed.cam.focus.z / 4) * 4), 64, 4, [1, 1, 1, 0.18]);
         if (!gz) return;
         for (const h of gz.handles) {
@@ -12216,7 +13526,7 @@ const NZE = {
   parseLua(src) { try { parse(src); return null; } catch (e) { return { line: e.line || 0, message: e.message }; } },
   createEditor, bootPlay, CLS, propsOf, eventsOf, CREATABLE, ENUM_DEF, BRICK, isA,
   serialize, deserialize, makeDataModel, serializeDataModel, countNodes,
-  types: { V3, V2, C3, UD2, UD, CF, M3 }, Inst, isPart,
+  types: { V3, V2, C3, UD2, UD, CF, M3 }, Inst, isPart, mesh: MESH, partRot,
   ABS_MAP, BODY_SLOTS, bodyPartFromParts, resolveRefs, rigPreview, dummyNode, accessoryFromParts, builtinAnim, ACC_ATTACH, BUILTIN_ANIMS, EMOTES, compileAnim, RIGS,
   createAvatarView, clothingTemplate, templateGuide, sanitizeLook, FACE_KEYS, ACC_PRESETS, drawFaceKey, CLOTH_W, CLOTH_H, LOOK_DEFAULT,
 };
