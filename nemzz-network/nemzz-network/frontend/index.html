@@ -916,7 +916,7 @@ const LOGO = `<svg viewBox="0 0 64 64" aria-hidden="true"><defs><linearGradient 
   <path d="M21 44V20l22 24V20" fill="none" stroke="url(#lg1)" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
 function navItems() {
   const main = [['Home', 'house', '/'], ['Discover', 'compass', '/discover'], ['Games', 'gamepad-2', '/games'], ['Categories', 'layout-grid', '/categories'],
-    ['Multiplayer', 'swords', '/multiplayer'], ['Community', 'messages-square', '/community'], ['Avatar', 'shirt', '/avatar'], ['Catalog', 'shopping-bag', '/catalog'], ['Nemzz Studio', 'pencil-ruler', '/studio'], ['Get the app', 'download', '/download']];
+    ['Multiplayer', 'swords', '/multiplayer'], ['Community', 'messages-square', '/community'], ['Avatar', 'shirt', '/avatar'], ['Catalog', 'shopping-bag', '/catalog'], ['Nemzz Studio', 'pencil-ruler', '/studio'], ['Animate', 'clapperboard', '/animate'], ['Get the app', 'download', '/download']];
   const social = [['Friends', 'users', '/friends', 'friends'], ['Messages', 'message-circle', '/messages', 'msgs'], ['Notifications', 'bell', '/notifications', 'notifs'],
     ['Profile', 'circle-user-round', '/profile'], ['My games', 'upload', '/creator'], ['Settings', 'settings', '/settings']];
   if (isStaff()) social.push(['Admin', 'shield', '/admin']);
@@ -3090,7 +3090,7 @@ const needAuth = (fn) => (m, q, tok) => {
   return fn(m, q, tok);
 };
 const ROUTES = [
-  [/^\/$/, pageHome], [/^\/neblock$/, needAuth(pageNeblock)], [/^\/download$/, pageDownload], [/^\/discover$/, pageDiscover], [/^\/games$/, pageGames], [/^\/categories$/, pageCategories],
+  [/^\/$/, pageHome], [/^\/neblock$/, needAuth(pageNeblock)], [/^\/download$/, pageDownload], [/^\/animate$/, pageAnimate], [/^\/discover$/, pageDiscover], [/^\/games$/, pageGames], [/^\/categories$/, pageCategories],
   [/^\/category\/([\w-]+)$/, (m, q, t) => pageGames(m, q, t, m[1])], [/^\/game\/([\w-]+)$/, pageGame], [/^\/play\/([\w-]+)$/, pagePlay],
   [/^\/multiplayer$/, pageMultiplayer], [/^\/room\/([A-Za-z0-9]{6})$/, needAuth(pageRoom)],
   [/^\/friends(?:\/(\w+))?$/, needAuth(pageFriends)], [/^\/messages(?:\/(\d+))?$/, needAuth(pageMessages)],
@@ -4380,7 +4380,7 @@ async function pageStudio(m, _q, tok) {
   };
   const undo = () => { if (MDL && MDL.active) MDL.exit(); if (!keepScripts(() => ed.doUndo())) addLog('info', 'Nothing to undo.'); };
   const redo = () => { if (MDL && MDL.active) MDL.exit(); if (!keepScripts(() => ed.doRedo())) addLog('info', 'Nothing to redo.'); };
-  let MDL = null;
+  let MDL = null; let SAN = null;
 
   // ---------------- insert helpers ----------------
   const isGuiCont = (i) => i && (NZE.isA(i.ClassName, 'GuiObject') || i.ClassName === 'ScreenGui' || i.ClassName === 'BillboardGui');
@@ -4422,7 +4422,7 @@ async function pageStudio(m, _q, tok) {
   };
 
 
-  const snapData = () => { if (AE) AE.pv.restore(); const d = ed.serialize(); if (AE) applyAnim(); return d; };
+  const snapData = () => { if (AE) AE.pv.restore(); if (SAN) SAN.beforeSave(); const d = ed.serialize(); if (AE) applyAnim(); if (SAN) SAN.afterSave(); return d; };
   // ---------------- rigs, Animation Editor, StarterCharacter, UGC accessories ----------------
   const isRig = (m) => m && m.ClassName === 'Model' && m.find('HumanoidRootPart') && m.children.some((c) => c.ClassName === 'Humanoid');
   const rigOfSel = () => { let s = one(); while (s && !isRig(s)) s = s.parent && !s.parent.service ? s.parent : null; return s; };
@@ -4445,6 +4445,7 @@ async function pageStudio(m, _q, tok) {
   function closeAnimEditor() { if (!AE) return; ed.partHook = null; ed.pointerHook = null; ed.animOverlay = null; window.__nzRingPoint = null; AE.playing = false; AE.pv.restore(); AE.el.remove(); AE = null; }
   function openAnimEditor(fromAnim) {
     if (MDL && MDL.active) MDL.exit();
+    if (SAN && SAN.active) SAN.close();
     if (testing) return toast('Stop the play test first.', 'err');
     const model = rigOfSel(); if (!model) return toast('Select a rig first. Insert one from AVATAR › R15 Dummy or R6 Dummy.', 'err');
     closeAnimEditor();
@@ -4689,7 +4690,7 @@ end)</pre></details></div>`,
   };
 
   // ---------------- ribbon ----------------
-  const RT = { home: 'HOME', model: 'MODEL', mesh: 'MESH ✦', avatar: 'AVATAR', ui: 'UI', test: 'TEST', view: 'VIEW' };
+  const RT = { home: 'HOME', model: 'MODEL', mesh: 'MESH ✦', animate: 'ANIMATE 🎬', avatar: 'AVATAR', ui: 'UI', test: 'TEST', view: 'VIEW' };
   let rtab = 'home';
   const tool = (id, icon, label, title) => `<button class="sx-tool" data-t="${id}" title="${esc(title || label)}">${ic(icon)}<span>${esc(label)}</span></button>`;
   const group = (label, html) => `<div class="sx-group"><div class="sx-gtools">${html}</div><div class="gl">${esc(label)}</div></div>`;
@@ -4709,6 +4710,9 @@ end)</pre></details></div>`,
       + group('Gameplay', tool('ins:Tool', 'sword', 'Tool') + tool('ins:Seat', 'armchair', 'Seat') + tool('ins:VehicleSeat', 'car-front', 'Driver seat'))
       + group('Interaction', tool('ins:ProximityPrompt', 'hand', 'Prompt') + tool('ins:ClickDetector', 'mouse-pointer-2', 'Click') + tool('ins:RemoteEvent', 'radio', 'Remote'))
       + group('Scripts', tool('ins:Script', 'file-code-2', 'Script') + tool('ins:LocalScript', 'file-code', 'LocalScript') + tool('ins:ModuleScript', 'package', 'Module') + tool('insobj', 'plus-square', 'Insert Object'));
+    else if (rtab === 'animate') h = group('Animator', tool('sa:open', 'clapperboard', 'Animator', 'Moon Animator-style timeline: objects, characters, cameras and effects') + tool('animed', 'person-standing', 'Pose editor', 'Pose one character joint by joint (select a dummy first)'))
+      + group('Characters', tool('dummy:R15', 'person-standing', 'R15 Dummy') + tool('dummy:R6', 'person-standing', 'R6 Dummy'))
+      + group('Cutscenes', tool('sa:new', 'plus', 'New cutscene', 'Start another cutscene in this game'))
     else if (rtab === 'mesh') h = group('Add mesh', tool('mesh:add:cube', 'box', 'Cube') + tool('mesh:add:sphere', 'circle', 'Sphere') + tool('mesh:add:cylinder', 'cylinder', 'Cylinder') + tool('mesh:add:plane', 'square', 'Plane') + tool('mesh:addmenu', 'plus', 'More ▾', 'Cone, torus, grid, circle'))
       + group('Edit', tool('mesh:edit', 'pen-tool', 'Edit mesh', 'Edit points, edges and faces (Tab)') + tool('mesh:convert', 'shapes', 'To mesh', 'Turn the selected parts into editable meshes'))
       + group('Combine', tool('mesh:union', 'squares-unite', 'Union', 'Join the selected objects into one') + tool('mesh:subtract', 'squares-subtract', 'Subtract', 'Cut the other selected objects out of the first one') + tool('mesh:intersect', 'squares-intersect', 'Intersect', 'Keep only where they overlap'))
@@ -4741,7 +4745,7 @@ end)</pre></details></div>`,
   function syncRibbon() {
     $$('[data-t]', root).forEach((b) => {
       const t = b.dataset.t;
-      b.classList.toggle('on', ['select', 'move', 'scale', 'rotate'].includes(t) ? ed.tool === t : t === 'showui' ? ed.showGui : t === 'grid' ? ed.showGrid : t.startsWith('v:') ? !lay.closed.includes(t.slice(2)) : t === 'mesh:edit' ? !!(MDL && MDL.active) : t === 'pause' ? !!(testing && testing.paused) : t === 'anchor' ? !!(sel().length && ed.selParts().length && ed.selParts().every((p) => p.p.Anchored)) : false);
+      b.classList.toggle('on', ['select', 'move', 'scale', 'rotate'].includes(t) ? ed.tool === t : t === 'showui' ? ed.showGui : t === 'grid' ? ed.showGrid : t.startsWith('v:') ? !lay.closed.includes(t.slice(2)) : t === 'mesh:edit' ? !!(MDL && MDL.active) : t === 'sa:open' ? !!(SAN && SAN.active) : t === 'pause' ? !!(testing && testing.paused) : t === 'anchor' ? !!(sel().length && ed.selParts().length && ed.selParts().every((p) => p.p.Anchored)) : false);
       if (['play'].includes(t)) b.disabled = !!testing; if (['stop', 'pause', 'reset'].includes(t)) b.disabled = !testing;
     });
   }
@@ -4814,6 +4818,8 @@ end)</pre></details></div>`,
     document.body.appendChild(a); a.click(); a.remove(); addLog('ok', 'Saved a 1920×1080 picture of the viewport.');
   }
   function runTool(t, btn) {
+    if (t === 'sa:open') { if (SAN.active) SAN.close(); else SAN.open(); syncRibbon(); return; }
+    if (t === 'sa:new') { if (SAN.active) SAN.close(); SAN.open(null, true); syncRibbon(); return; }
     if (t.startsWith('q:')) { ({ drop: qDrop, align: () => qAlign(btn), spread: () => qSpread(btn), paint: qPaint, lock: qLock, shot: qShot })[t.slice(2)](); return; }
     if (t.startsWith('mesh:')) { if (!MDL) return; MDL.tool(t.slice(5), btn); syncRibbon(); return; }
     if (t.startsWith('ins:')) {
@@ -4857,6 +4863,8 @@ end)</pre></details></div>`,
   renderRibbon();
 
   MDL = createModeler({ ed, root, Q, T, W, addLog, toast, menuAt, refresh: () => { explorerDirty = true; propsDirty = true; syncRibbon(); }, onDirty: () => { if (typeof markDirty === 'function') markDirty(); } });
+  SAN = createSceneAnimator({ ed, root, Q, T, W, addLog, toast, menuAt, refresh: () => { explorerDirty = true; propsDirty = true; syncRibbon(); }, onDirty: () => markDirty(), onOpen: () => { if (AE) closeAnimEditor(); if (MDL && MDL.active) MDL.exit(); } });
+  try { if (sessionStorage.getItem('nz-open-animator') === String(proj.id)) { sessionStorage.removeItem('nz-open-animator'); setTimeout(() => { if (SAN && !SAN.active) { SAN.open(); syncRibbon(); } }, 400); } } catch (_) { /* ignore */ }
   // ---------------- menu bar: File, Edit, View, Create, Model, Animation, Test, Publish ----------------
   const MENUS = {
     File: () => [['New project', 'file-plus', () => navigate('/studio'), ''], ['Open project…', 'folder-open', () => navigate('/studio'), ''], '-',
@@ -4872,7 +4880,7 @@ end)</pre></details></div>`,
     Model: () => [['Select', 'mouse-pointer-2', () => runTool('select'), 'Ctrl+1', ed.tool === 'select'], ['Move', 'move', () => runTool('move'), 'Ctrl+2', ed.tool === 'move'], ['Scale', 'scaling', () => runTool('scale'), 'Ctrl+3', ed.tool === 'scale'], ['Rotate', 'rotate-3d', () => runTool('rotate'), 'Ctrl+4', ed.tool === 'rotate'], '-',
       'Mesh (Blender-style)', ['Add mesh…', 'plus', () => MDL.tool('addmenu', Q('[data-menu="Model"]')), ''], ['Edit mesh', 'pen-tool', () => { MDL.tool('edit'); syncRibbon(); }, 'Tab', MDL.active], ['Turn into mesh', 'shapes', () => MDL.tool('convert'), ''], ['Union', 'squares-unite', () => MDL.booleanOp('union'), ''], ['Subtract', 'squares-subtract', () => MDL.booleanOp('subtract'), ''], ['Intersect', 'squares-intersect', () => MDL.booleanOp('intersect'), ''], ['Modifiers…', 'sliders-horizontal', () => MDL.modsDialog(), ''], '-',
       ['Color…', 'palette', () => colorPopover(Q('[data-menu="Model"]')), ''], ['Material…', 'layers', () => runTool('material', Q('[data-menu="Model"]')), ''], ['Anchor / unanchor', 'anchor', () => runTool('anchor'), ''], '-', ['Snap settings', 'magnet', () => { rtab = 'model'; renderRibbon(); }, '']],
-    Animation: () => [['Insert R15 dummy', 'person-standing', () => addDummy('R15'), ''], ['Insert R6 dummy', 'person-standing', () => addDummy('R6'), ''], ['Animation Editor', 'clapperboard', () => openAnimEditor(), ''], ['Animation object', 'film', () => insert('Animation'), ''], '-',
+    Animation: () => [['Nemzz Animator (timeline)', 'clapperboard', () => { if (!SAN.active) SAN.open(); syncRibbon(); }, '', SAN.active], '-',['Insert R15 dummy', 'person-standing', () => addDummy('R15'), ''], ['Insert R6 dummy', 'person-standing', () => addDummy('R6'), ''], ['Animation Editor', 'clapperboard', () => openAnimEditor(), ''], ['Animation object', 'film', () => insert('Animation'), ''], '-',
       ['Use selection as StarterCharacter', 'user-cog', () => setStarterCharacter(), ''], ['Body type…', 'users', () => runTool('bodytype', Q('[data-menu="Animation"]')), '']],
     Test: () => [['Play', 'play', startTest, 'F5', false, !!testing], [testing && testing.paused ? 'Resume' : 'Pause', 'pause', pauseTest, 'F6', false, !testing], ['Reset', 'rotate-ccw', resetTest, '', false, !testing], ['Stop', 'square', stopTest, 'Shift+F5', false, !testing], '-', ['Performance', 'gauge', () => togglePanel('stats', true), ''], ['Clear output', 'trash-2', () => { logEl.innerHTML = ''; }, ''], ['Scripting help', 'book-open', helpModal, '']],
     Publish: () => [[proj.gameId ? 'Update game on Nemzz' : 'Publish game to Nemzz', 'upload-cloud', () => Q('#sxPublish').click(), ''], '-', ['Publish accessory', 'crown', () => publishAccessory(), ''], ['Publish body part', 'person-standing', () => publishAccessory('head'), '']],
@@ -5003,7 +5011,7 @@ end)</pre></details></div>`,
     if (inst.service) { ed.select([inst], e.ctrlKey || e.shiftKey || e.metaKey); return; }
     ed.select([inst], e.ctrlKey || e.shiftKey || e.metaKey);
   });
-  expEl.addEventListener('dblclick', (e) => { const inst = rowInst(e.target); if (!inst) return; if (NZE.isA(inst.ClassName, 'LuaSourceContainer')) openScript(inst); else if (!inst.service) renameRow(inst); });
+  expEl.addEventListener('dblclick', (e) => { const inst = rowInst(e.target); if (!inst) return; if (NZE.isA(inst.ClassName, 'LuaSourceContainer')) openScript(inst); else if (inst.ClassName === 'Cutscene') { if (SAN.active) SAN.close(); SAN.open(inst); } else if (!inst.service) renameRow(inst); });
   expEl.addEventListener('contextmenu', (e) => {
     const inst = rowInst(e.target); if (!inst) return; e.preventDefault();
     if (!ed.sel.has(inst)) ed.select([inst]);
@@ -5181,6 +5189,7 @@ end)</pre></details></div>`,
   const memStore = new Map();
   async function startTest() {
     if (MDL && MDL.active) MDL.exit();
+    if (SAN && SAN.active) SAN.close();
     closeAnimEditor();
     if (testing) return;
     const look = await myLook();
@@ -7948,6 +7957,403 @@ function mountTopCharts(box, d, tok) {
   };
   render();
 }
+// =====================================================================
+// NEMZZ ANIMATOR — Moon Animator-style scene animation in Studio:
+// timeline with object, camera, effects and animation-clip tracks, easing, camera view,
+// cinematic overlays and video rendering (.webm). Saved as a Cutscene object that games can Play().
+// =====================================================================
+const SA_CSS = `
+.sa{position:absolute;left:0;right:0;bottom:0;height:var(--sah,250px);z-index:9;background:#14151c;border-top:2px solid var(--sx-a);display:flex;flex-direction:column;font-size:12px;color:#d9dae6}
+.sa-grip{position:absolute;left:0;right:0;top:-6px;height:8px;cursor:row-resize}
+.sa-bar{display:flex;align-items:center;gap:4px;padding:5px 8px;border-bottom:1px solid #2a2b36;flex-wrap:wrap;background:#181922}
+.sa-bar .sp{flex:1}.sa-bar .sep{width:1px;height:20px;background:#2f3040;margin:0 4px}
+.sa-b{border:0;background:#262734;color:#e2e3ee;border-radius:7px;padding:5px 9px;font-size:12px;font-weight:700;cursor:pointer;display:inline-flex;align-items:center;gap:5px;white-space:nowrap}
+.sa-b:hover{background:#323345}.sa-b.on{background:var(--sx-a);color:#fff}.sa-b svg{width:14px;height:14px}.sa-b:disabled{opacity:.45;cursor:default}
+.sa-b.rec{background:#b91c1c;color:#fff}
+.sa-time{font:700 13px ui-monospace,Menlo,monospace;color:#fff;background:#0f1016;border:1px solid #2f3040;border-radius:7px;padding:4px 8px;min-width:120px;text-align:center}
+.sa-len{width:58px;background:#0f1016;border:1px solid #2f3040;color:#fff;border-radius:7px;padding:4px 6px;font-size:12px}
+.sa-body{flex:1;display:flex;min-height:0}
+.sa-names{width:220px;flex:none;border-right:1px solid #2a2b36;overflow:hidden;display:flex;flex-direction:column}
+.sa-names .hd,.sa-tl .hd{height:24px;flex:none;border-bottom:1px solid #2a2b36;background:#181922}
+.sa-names .hd{display:flex;align-items:center;padding:0 8px;color:#8f90a6;font-weight:700}
+.sa-rows{flex:1;overflow:hidden}
+.sa-name{height:28px;display:flex;align-items:center;gap:6px;padding:0 6px 0 8px;border-bottom:1px solid #1f2029;cursor:default}
+.sa-name .ti{width:15px;height:15px;flex:none;opacity:.8}.sa-name .nm{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600}
+.sa-name.sel{background:rgba(168,123,255,.16)}.sa-name.miss .nm{color:#f87171;text-decoration:line-through}
+.sa-name button{border:0;background:transparent;color:#a9aabd;width:22px;height:22px;border-radius:6px;cursor:pointer;display:grid;place-items:center;padding:0}
+.sa-name button:hover{background:#2c2d3a;color:#fff}.sa-name button svg{width:13px;height:13px}
+.sa-tl{flex:1;overflow:auto;position:relative}
+.sa-inner{position:relative;min-height:100%}
+.sa-ruler{position:sticky;top:0;height:24px;background:#181922;border-bottom:1px solid #2a2b36;z-index:3;cursor:ew-resize}
+.sa-ruler i{position:absolute;bottom:0;width:1px;background:#3a3b4c;height:6px}.sa-ruler i.big{height:12px;background:#56576c}
+.sa-ruler b{position:absolute;top:2px;font:600 10px ui-monospace,monospace;color:#8f90a6;transform:translateX(3px)}
+.sa-row{height:28px;border-bottom:1px solid #1f2029;position:relative}
+.sa-row.alt{background:rgba(255,255,255,.015)}
+.sa-key{position:absolute;top:7px;width:13px;height:13px;margin-left:-6.5px;transform:rotate(45deg);background:#e5e7eb;border:2px solid #14151c;border-radius:2px;cursor:grab;z-index:2}
+.sa-key.cam{background:#38bdf8}.sa-key.e-const{border-radius:0;background:#9ca3af}.sa-key.e-linear{background:#fde68a}.sa-key.e-bounce,.sa-key.e-elastic,.sa-key.e-back{background:#f9a8d4}
+.sa-key.sel{background:#fbbf24!important;box-shadow:0 0 0 2px #fff}
+.sa-ev{position:absolute;top:4px;height:20px;min-width:20px;margin-left:-10px;border-radius:6px;background:#7c3aed;color:#fff;display:flex;align-items:center;gap:3px;padding:0 5px;cursor:grab;z-index:2;font-weight:700;font-size:11px;white-space:nowrap}
+.sa-ev svg{width:12px;height:12px}.sa-ev.sel{box-shadow:0 0 0 2px #fbbf24}
+.sa-ev.t-explosion{background:#ea580c}.sa-ev.t-shake{background:#a16207}.sa-ev.t-flash{background:#e5e7eb;color:#111}.sa-ev.t-fade{background:#111827;border:1px solid #4b5563}.sa-ev.t-title{background:#0e7490}.sa-ev.t-sound{background:#15803d}.sa-ev.t-bars{background:#000;border:1px solid #6b7280}
+.sa-clip{position:absolute;top:4px;height:20px;border-radius:6px;background:linear-gradient(90deg,#4f46e5,#7c3aed);color:#fff;font-weight:700;font-size:11px;display:flex;align-items:center;padding:0 8px;cursor:grab;overflow:hidden;white-space:nowrap;z-index:1}
+.sa-clip.sel{box-shadow:0 0 0 2px #fbbf24}.sa-clip .rs{position:absolute;right:0;top:0;bottom:0;width:7px;cursor:ew-resize;background:rgba(255,255,255,.25)}
+.sa-head{position:absolute;top:0;bottom:0;width:2px;background:#f43f5e;z-index:4;pointer-events:none}
+.sa-head::before{content:'';position:absolute;top:0;left:-6px;border-left:7px solid transparent;border-right:7px solid transparent;border-top:9px solid #f43f5e}
+.sa-end{position:absolute;top:0;bottom:0;background:rgba(0,0,0,.35);z-index:0;pointer-events:none}
+.sa-empty{padding:18px;color:#8f90a6;line-height:1.6}
+.sa-ov{position:absolute;inset:0;pointer-events:none;z-index:5}
+.sa-recmsg{position:absolute;top:10px;left:50%;transform:translateX(-50%);z-index:8;background:#b91c1c;color:#fff;font-weight:800;border-radius:999px;padding:6px 14px;font-size:12px}
+`;
+function createSceneAnimator(ctx) {
+  const { ed, root, Q, T, W, addLog, toast, menuAt } = ctx;
+  const CS = NZE.cutscene; const { V3, M3 } = T;
+  if (!document.getElementById('saCss')) { const st = document.createElement('style'); st.id = 'saCss'; st.textContent = SA_CSS; document.head.appendChild(st); }
+  const stage = Q('#sxStage');
+  let SA = null; let audio = null;
+  const FPS = 30; const snapT = (t) => Math.round(t * FPS) / FPS;
+  const fmt = (t) => { const m = Math.floor(t / 60), s = t - m * 60; return `${m}:${s.toFixed(2).padStart(5, '0')}`; };
+  const EV_ICON = { explosion: 'flame', burst: 'sparkles', shake: 'vibrate', flash: 'sun', fade: 'moon', title: 'type', sound: 'volume-2', bars: 'rectangle-horizontal', anim: 'person-standing' };
+  const EV_LABEL = { explosion: 'Boom', burst: 'Burst', shake: 'Shake', flash: 'Flash', fade: 'Fade', title: 'Title', sound: 'Sound', bars: 'Bars' };
+  const uid = () => Math.random().toString(36).slice(2, 9);
+  const game = () => W().game;
+  const isRig = (m) => CS.isRigModel(m);
+
+  // ---------------- data helpers ----------------
+  function commit(rebind) {
+    SA.d = CS.clean(SA.d);
+    SA.inst.setRaw('Data', JSON.stringify(SA.d)); ed.dirty = true; if (ctx.onDirty) ctx.onDirty();
+    if (rebind) rebuild(); else applyAt(SA.t, false);
+    render();
+  }
+  function rebuild() { restoreRest(); SA.pl = new CS.Player(game(), SA.d); for (const [p] of SA.pl.snap) remember(p); applyAt(SA.t, false); }
+  function remember(p) { if (!SA.rest.has(p)) SA.rest.set(p, { pos: p.p.Position, o: p.p.Orientation, tr: p.p.Transparency, c: p.p.Color }); }
+  function restoreRest() { for (const [p, s] of SA.rest) { if (p.destroyed) continue; p.p.Position = s.pos; p.p.Orientation = s.o; p.p.Transparency = s.tr; p.p.Color = s.c; p._m = null; p._mo = null; p._dirty = true; } }
+  function applyAt(t, moveCam) {
+    const cam = SA.pl.apply(t);
+    if (cam && (moveCam || SA.camView)) { ed.cam.pos = cam.pos; ed.cam.yaw = cam.yaw; ed.cam.pitch = cam.pitch; ed.cam.fov = cam.fov; }
+    SA.lastCam = cam;
+  }
+  const camTrack = () => SA.d.tracks.find((t) => t.kind === 'camera');
+  function keyOf(inst) { // current transform of an object (its reference part)
+    const ref = CS.refPart(inst); const m = NZE.partRot(ref); const v = { p: [ref.p.Position.x, ref.p.Position.y, ref.p.Position.z], q: CS.quatFromM3(m) };
+    if (NZE.isPart(inst)) { v.tr = inst.p.Transparency; v.c = [inst.p.Color.r, inst.p.Color.g, inst.p.Color.b]; }
+    return v;
+  }
+  function setKey(tr, t, v) { const i = tr.keys.findIndex((k) => Math.abs(k.t - t) < 0.5 / FPS); if (i >= 0) tr.keys[i].v = v; else tr.keys.push({ t, e: SA.ease, v }); tr.keys.sort((a, b) => a.t - b.t); }
+  function trackFor(inst) {
+    const path = CS.pathOf(game(), inst); let tr = SA.d.tracks.find((x) => x.kind === 'object' && x.path.join('/') === path.join('/'));
+    if (!tr) { tr = { id: uid(), kind: 'object', name: inst.Name, path, keys: [] }; SA.d.tracks.push(tr); for (const p of (NZE.isPart(inst) ? [inst] : []).concat(inst.descendants().filter(NZE.isPart))) remember(p); }
+    return tr;
+  }
+  const animatable = () => [...ed.sel].filter((i) => W().inWorkspace(i) && CS.refPart(i));
+
+  // ---------------- actions ----------------
+  function keySelected() {
+    const list = animatable(); if (!list.length) return toast('Select a part or a model in the viewport first, then press Key (K).', 'info');
+    const t = snapT(SA.t); let n = 0;
+    for (const inst of list) { const tr = trackFor(inst); const fresh = !tr.keys.length; setKey(tr, t, keyOf(inst)); if (fresh && t > 0) { /* also pin the start so it doesn't jump */ setKey(tr, 0, SA.rest.has(CS.refPart(inst)) ? restKey(inst) : keyOf(inst)); } n++; }
+    commit(true); addLog('ok', `Keyed ${n} object${n > 1 ? 's' : ''} at ${fmt(t)}.`);
+  }
+  function restKey(inst) { const ref = CS.refPart(inst); const s = SA.rest.get(ref); const m = M3.fromOrientation(s.o); const v = { p: [s.pos.x, s.pos.y, s.pos.z], q: CS.quatFromM3(m) }; if (NZE.isPart(inst)) { v.tr = s.tr; v.c = [s.c.r, s.c.g, s.c.b]; } return v; }
+  function keyCamera() {
+    let tr = camTrack(); if (!tr) { tr = { id: uid(), kind: 'camera', name: 'Camera', path: [], keys: [] }; SA.d.tracks.unshift(tr); }
+    setKey(tr, snapT(SA.t), { p: [ed.cam.pos.x, ed.cam.pos.y, ed.cam.pos.z], yaw: ed.cam.yaw, pitch: ed.cam.pitch, fov: ed.cam.fov || 70 });
+    commit(false); addLog('ok', `Camera shot saved at ${fmt(SA.t)}. Move the view and the time, then save another shot to make the camera travel.`);
+  }
+  function fxSpot() { const s = animatable()[0]; if (s) { const r = CS.refPart(s); return [r.p.Position.x, r.p.Position.y, r.p.Position.z]; } const f = ed.cam.pos.add(M3.apply(ed.cam.m, new V3(0, 0, -24))); return [f.x, Math.max(1, f.y), f.z]; }
+  function addEvent(e) { e.id = uid(); e.t = snapT(SA.t); SA.d.events.push(e); SA.sel = new Set(['e:' + e.id]); commit(e.type === 'anim'); if (e.type !== 'anim') preview(e); }
+  function preview(e) { if (['explosion', 'burst', 'shake', 'sound'].includes(e.type)) CS.fire(W(), e); }
+  async function effectMenu(btn) {
+    menuAt(btn, ['Add an effect at the playhead', ['Explosion', 'flame', () => addEvent({ type: 'explosion', p: fxSpot(), r: 8 })], ['Sparkle burst', 'sparkles', () => addEvent({ type: 'burst', p: fxSpot(), kind: 'spark', n: 40 })], ['Smoke puff', 'cloud', () => addEvent({ type: 'burst', p: fxSpot(), kind: 'smoke', n: 18 })],
+      ['Screen shake', 'vibrate', () => addEvent({ type: 'shake', i: 1.5, d: 0.8 })], ['White flash', 'sun', () => addEvent({ type: 'flash', c: [1, 1, 1], d: 0.5 })], ['Fade to black', 'moon', () => addEvent({ type: 'fade', mode: 'out', d: 1 })], ['Fade in from black', 'sunrise', () => addEvent({ type: 'fade', mode: 'in', d: 1 })],
+      ['Title text…', 'type', async () => { const text = await promptDialog({ title: 'Title text', label: 'Big text on the screen', value: 'Chapter 1', confirmLabel: 'Add' }); if (text) addEvent({ type: 'title', text: text.slice(0, 80), sub: '', d: 2.5 }); }],
+      ['Cinema bars on', 'rectangle-horizontal', () => addEvent({ type: 'bars', on: true })], ['Cinema bars off', 'square', () => addEvent({ type: 'bars', on: false })], '-',
+      'Sound', ...CS.SFX.map((s) => [s[0].toUpperCase() + s.slice(1), 'volume-2', () => addEvent({ type: 'sound', sfx: s })])]);
+  }
+  function clipMenu(btn) {
+    const rig = animatable().map((i) => { let m = i; while (m && !isRig(m)) m = m.parent; return m; }).find(Boolean);
+    if (!rig) return toast('Select a character (a dummy or rig with a Humanoid) first. Add one from AVATAR › R15 Dummy.', 'info');
+    const path = CS.pathOf(game(), rig);
+    const built = ['idle', 'walk', 'run', 'jump', 'wave', 'point', 'cheer', 'laugh', 'dance', 'dance2', 'dance3', 'sit', 'climb', 'toolslash'];
+    const mine = game().descendants().filter((i) => i.ClassName === 'Animation' && i.p.AnimationData);
+    const add = (anim, len, loop) => { addEvent({ type: 'anim', path, anim, dur: loop ? 3 : Math.max(0.5, len || 2), loop, speed: 1 }); addLog('ok', `“${rig.Name}” plays ${anim.replace(/.*\//, '')} at ${fmt(SA.t)}. Drag the bar's right edge to make it longer.`); };
+    menuAt(btn, [`Make “${rig.Name}” move`, ...built.map((k) => [k[0].toUpperCase() + k.slice(1).replace(/(\d)/, ' $1'), 'person-standing', () => { const d = NZE.BUILTIN_ANIMS[k]; add(k, d.length, d.loop); }]),
+      ...(mine.length ? ['-', 'Your animations', ...mine.map((a) => [a.parent.Name + ' › ' + a.Name, 'film', () => { let len = 2, loop = false; try { const j = JSON.parse(a.p.AnimationData); len = +j.length || 2; loop = !!j.loop; } catch (_) { /* ignore */ } add(CS.pathOf(game(), a).join('/'), len, loop); }])] : [])]);
+  }
+  function deleteSel() {
+    if (!SA.sel.size) return; const s = SA.sel;
+    SA.d.tracks.forEach((tr) => { tr.keys = tr.keys.filter((_, i) => !s.has(tr.id + ':' + i)); });
+    SA.d.events = SA.d.events.filter((e) => !s.has('e:' + e.id)); SA.sel = new Set(); commit(true);
+  }
+  function setEase(e) { let n = 0; SA.ease = e; for (const tr of SA.d.tracks) tr.keys.forEach((k, i) => { if (SA.sel.has(tr.id + ':' + i)) { k.e = e; n++; } }); if (n) { commit(false); addLog('ok', `${n} key${n > 1 ? 's' : ''} now use “${CS.EASE_NAMES[e]}”.`); } else renderBar(); }
+  function copySel() { const out = []; let t0 = Infinity; for (const tr of SA.d.tracks) tr.keys.forEach((k, i) => { if (SA.sel.has(tr.id + ':' + i)) { out.push({ tr: tr.id, k: JSON.parse(JSON.stringify(k)) }); t0 = Math.min(t0, k.t); } }); for (const e of SA.d.events) if (SA.sel.has('e:' + e.id)) { out.push({ ev: JSON.parse(JSON.stringify(e)) }); t0 = Math.min(t0, e.t); } if (out.length) { SA.clip = { out, t0 }; toast(`Copied ${out.length}. Move the playhead and press Ctrl+V.`, 'ok'); } }
+  function pasteClip() { if (!SA.clip) return; const dt = SA.t - SA.clip.t0; for (const c of SA.clip.out) { if (c.ev) { SA.d.events.push(Object.assign({}, c.ev, { id: uid(), t: snapT(c.ev.t + dt) })); continue; } const tr = SA.d.tracks.find((x) => x.id === c.tr); if (tr) setKey(tr, snapT(c.k.t + dt), c.k.v); } commit(true); }
+  function editEvent(e) {
+    const F = (k, label, type = 'number', step = '0.1') => `<label class="field">${label}<input class="input" data-k="${k}" type="${type}" step="${step}" value="${esc(String(e[k] ?? ''))}"></label>`;
+    let body = F('t', 'Time (seconds)');
+    if (e.type === 'anim') body += F('dur', 'How long (seconds)') + F('speed', 'Speed (1 = normal)') + `<label class="row" style="gap:8px"><input type="checkbox" data-k="loop" ${e.loop ? 'checked' : ''}> Repeat while it plays</label>`;
+    if (e.type === 'explosion') body += F('r', 'Size (blast radius)');
+    if (e.type === 'burst') body += F('n', 'How many pieces', 'number', '1');
+    if (e.type === 'shake') body += F('i', 'Strength (0.1–5)') + F('d', 'How long (seconds)');
+    if (e.type === 'flash' || e.type === 'fade') body += F('d', 'How long (seconds)');
+    if (e.type === 'title') body += F('text', 'Big text', 'text') + F('sub', 'Small text under it', 'text') + F('d', 'How long (seconds)');
+    if (['explosion', 'burst'].includes(e.type)) body += `<button class="btn sm" data-here>${ic('crosshair')}Move it to the selected object / camera view</button>`;
+    openModal({ title: EV_LABEL[e.type] || 'Animation clip', body: `<div class="stack" style="gap:10px">${body}</div>`, foot: `<button class="btn ghost danger" data-del>${ic('trash-2')}Delete</button><span style="flex:1"></span><button class="btn primary" data-close>Done</button>`,
+      onMount(mo, close) {
+        mo.addEventListener('change', (ev) => { const el = ev.target; const k = el.dataset.k; if (!k) return; e[k] = el.type === 'checkbox' ? el.checked : el.type === 'text' ? el.value : +el.value; commit(e.type === 'anim'); });
+        const h = mo.querySelector('[data-here]'); if (h) h.onclick = () => { e.p = fxSpot(); commit(false); preview(e); };
+        mo.querySelector('[data-del]').onclick = () => { SA.d.events = SA.d.events.filter((x) => x !== e); close(); commit(true); };
+      } });
+  }
+
+  // ---------------- playback ----------------
+  let raf = 0, lastNow = 0;
+  function setTime(t, fromPlay) {
+    const prev = SA.t; SA.t = Math.max(0, Math.min(SA.d.len, t));
+    if (fromPlay) for (const e of SA.pl.eventsBetween(prev, SA.t)) CS.fire(W(), e);
+    applyAt(SA.t, fromPlay || SA.camView); renderHead();
+  }
+  function tick(now) {
+    if (!SA) return; raf = requestAnimationFrame(tick);
+    const dt = Math.min(0.1, (now - lastNow) / 1000); lastNow = now;
+    try { W().stepParticles(dt); } catch (_) { /* editor world */ }
+    if (W().shake) { W().shake.t -= dt; if (W().shake.t <= 0) W().shake = null; }
+    if (SA.playing) {
+      let nt = SA.t + dt; if (nt >= SA.d.len) { if (SA.loop && !SA.recording) { setTime(SA.d.len, true); nt = 0; SA.t = 0; } else { setTime(SA.d.len, true); stop(); return; } }
+      setTime(nt, true);
+      if (W().shake && (SA.camView || SA.recording) && SA.lastCam) { const s = W().shake.i * (W().shake.t / W().shake.d) * 0.35; ed.cam.pos = SA.lastCam.pos.add(new V3((Math.random() - 0.5) * s, (Math.random() - 0.5) * s, (Math.random() - 0.5) * s)); }
+    }
+    drawOv();
+    if (SA.recording) recordFrame();
+  }
+  function play() { if (SA.t >= SA.d.len - 1e-3) setTime(0); SA.playing = true; lastNow = performance.now(); if (!audio) { try { audio = NZE.createAudio(); } catch (_) { audio = null; } } if (audio) { W().audio = audio; audio.unlock && audio.unlock(); } renderBar(); }
+  function stop() { SA.playing = false; renderBar(); if (SA.recording) finishRecording(); }
+  // overlay in the editor viewport (bars / flash / fade / titles), shown in camera view or while playing
+  function drawOv() {
+    const cv = SA.ov; const vpEl = Q('#sxViewport'); const r = vpEl.getBoundingClientRect(); const sr = stage.getBoundingClientRect();
+    Object.assign(cv.style, { left: r.left - sr.left + 'px', top: r.top - sr.top + 'px', width: r.width + 'px', height: r.height + 'px' });
+    if (cv.width !== Math.round(r.width) || cv.height !== Math.round(r.height)) { cv.width = Math.round(r.width); cv.height = Math.round(r.height); }
+    const g = cv.getContext('2d'); g.clearRect(0, 0, cv.width, cv.height);
+    if (SA.camView || SA.playing) CS.drawOverlay(g, cv.width, cv.height, SA.pl.overlay(SA.t));
+  }
+
+  // ---------------- video rendering (.webm) ----------------
+  function startRecording() {
+    if (!window.MediaRecorder || !HTMLCanvasElement.prototype.captureStream) return toast('This browser cannot record video. Try Chrome or Edge on a computer.', 'err');
+    const W0 = 1280, H0 = 720; const comp = document.createElement('canvas'); comp.width = W0; comp.height = H0; const g = comp.getContext('2d');
+    const types = ['video/webm;codecs=vp9', 'video/webm;codecs=vp8', 'video/webm']; const type = types.find((x) => MediaRecorder.isTypeSupported(x)) || '';
+    let rec; try { rec = new MediaRecorder(comp.captureStream(30), type ? { mimeType: type, videoBitsPerSecond: 6e6 } : {}); } catch (e) { return toast('Could not start recording: ' + e.message, 'err'); }
+    const chunks = []; rec.ondataavailable = (e) => { if (e.data && e.data.size) chunks.push(e.data); };
+    rec.onstop = () => {
+      const blob = new Blob(chunks, { type: 'video/webm' }); const a = document.createElement('a'); a.href = URL.createObjectURL(blob);
+      a.download = ((SA ? SA.inst.Name : 'animation') + '').replace(/[^\w -]+/g, '').trim().replace(/ +/g, '-') + '.webm'; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+      addLog('ok', `Video saved (${(blob.size / 1048576).toFixed(1)} MB, 1280×720). It opens in any browser, and you can upload it to YouTube or TikTok.`);
+    };
+    SA.recording = { rec, comp, g, W0, H0, wasCam: SA.camView }; SA.camView = !!camTrack(); SA.sel = new Set();
+    stage.querySelector('.sa-recmsg') || stage.insertAdjacentHTML('beforeend', '<div class="sa-recmsg">● Recording video… don’t switch tabs</div>');
+    setTime(0); rec.start(250); play();
+  }
+  function recordFrame() {
+    const R = SA.recording; const src = ed.canvas; const g = R.g; g.fillStyle = '#000'; g.fillRect(0, 0, R.W0, R.H0);
+    const sc = Math.max(R.W0 / src.width, R.H0 / src.height); const dw = src.width * sc, dh = src.height * sc; g.drawImage(src, (R.W0 - dw) / 2, (R.H0 - dh) / 2, dw, dh);
+    CS.drawOverlay(g, R.W0, R.H0, SA.pl.overlay(SA.t));
+  }
+  function finishRecording() { const R = SA.recording; SA.recording = null; SA.camView = R.wasCam; try { R.rec.stop(); } catch (_) { /* ignore */ } const m = stage.querySelector('.sa-recmsg'); if (m) m.remove(); renderBar(); }
+
+  // ---------------- UI ----------------
+  const pps = () => SA.zoom; // pixels per second
+  function renderBar() {
+    const bar = SA.el.querySelector('.sa-bar'); const B = (a, icon, label, title, on, dis) => `<button class="sa-b ${on ? 'on' : ''}" data-sa="${a}" title="${esc(title || label)}" ${dis ? 'disabled' : ''}>${ic(icon)}${label}</button>`;
+    bar.innerHTML = `${B('play', SA.playing ? 'pause' : 'play', SA.playing ? 'Pause' : 'Play', 'Play / pause (Space)')}${B('start', 'skip-back', '', 'Back to the start (Home)')}${B('loop', 'repeat', '', 'Loop', SA.loop)}
+      <span class="sa-time" id="saTime">${fmt(SA.t)} / ${fmt(SA.d.len)}</span><label class="small" title="Length in seconds" style="display:flex;align-items:center;gap:4px">Length <input class="sa-len" id="saLen" type="number" min="0.5" max="600" step="0.5" value="${SA.d.len}"></label>
+      <span class="sep"></span>${B('key', 'diamond-plus', 'Key (K)', 'Save where the selected objects are right now, at the playhead')}${B('cam', 'video', 'Camera shot', 'Save the current view as a camera shot at the playhead')}${B('fx', 'sparkles', 'Effect ▾', 'Explosions, flashes, fades, titles, sounds')}${B('clip', 'person-standing', 'Animate ▾', 'Make the selected character walk, wave, dance…')}
+      <span class="sep"></span><select class="sa-len" id="saEase" style="width:auto" title="How keys blend into the next key">${Object.entries(CS.EASE_NAMES).map(([k, n]) => `<option value="${k}" ${SA.ease === k ? 'selected' : ''}>${n}</option>`).join('')}</select>${B('del', 'trash-2', '', 'Delete selected keys (Delete)', false, !SA.sel.size)}
+      <span class="sp"></span>${B('camview', 'eye', 'Camera view', 'Look through the animated camera', SA.camView)}${B('render', 'clapperboard', SA.recording ? 'Recording…' : 'Render video', 'Save the animation as a video file', false, !!SA.recording)}
+      ${B('zoomout', 'zoom-out', '', 'Zoom out the timeline')}${B('zoomin', 'zoom-in', '', 'Zoom in the timeline')}${B('menu', 'ellipsis', '', 'Cutscene options')}${B('close', 'x', 'Close', 'Close the animator')}`;
+    icons();
+    bar.querySelector('#saLen').onchange = (e) => { SA.d.len = Math.max(0.5, Math.min(600, +e.target.value || 5)); SA.t = Math.min(SA.t, SA.d.len); commit(false); };
+    bar.querySelector('#saEase').onchange = (e) => setEase(e.target.value);
+  }
+  function rowsModel() {
+    const rows = []; const cam = camTrack(); if (cam) rows.push({ kind: 'cam', tr: cam, name: 'Camera', icon: 'video' });
+    for (const tr of SA.d.tracks) if (tr.kind === 'object') { const inst = CS.resolve(game(), tr.path); rows.push({ kind: 'obj', tr, name: tr.name, icon: inst && isRig(inst) ? 'person-standing' : inst && inst.ClassName === 'Model' ? 'boxes' : 'box', miss: !inst, inst }); }
+    const rigs = new Map(); for (const e of SA.d.events) if (e.type === 'anim') { const k = e.path.join('/'); if (!rigs.has(k)) rigs.set(k, []); rigs.get(k).push(e); }
+    for (const [k, evs] of rigs) { const inst = CS.resolve(game(), evs[0].path); rows.push({ kind: 'clips', key: k, evs, name: (inst ? inst.Name : k.split('/').pop()) + ' · moves', icon: 'footprints', miss: !inst }); }
+    rows.push({ kind: 'fx', evs: SA.d.events.filter((e) => e.type !== 'anim'), name: 'Effects', icon: 'sparkles' });
+    return rows;
+  }
+  function render() {
+    if (!SA) return; renderBar(); const rows = rowsModel(); const W1 = Math.max(SA.d.len * pps() + 40, SA.el.querySelector('.sa-tl').clientWidth);
+    const names = SA.el.querySelector('.sa-rows'); const inner = SA.el.querySelector('.sa-inner');
+    names.innerHTML = rows.map((r, i) => `<div class="sa-name ${r.miss ? 'miss' : ''}" data-row="${i}" title="${r.miss ? 'This object was renamed or removed' : esc(r.name)}">${ic(r.icon)}<span class="nm">${esc(r.name)}</span>${r.kind === 'obj' ? `<button data-rk="${i}" title="Key this object at the playhead">${ic('diamond-plus')}</button><button data-rsel="${i}" title="Select it">${ic('mouse-pointer-click')}</button>` : r.kind === 'cam' ? `<button data-rcam title="Save the current view here">${ic('diamond-plus')}</button>` : ''}${r.kind !== 'fx' ? `<button data-rdel="${i}" title="Remove this track">${ic('x')}</button>` : ''}</div>`).join('');
+    let ruler = ''; const step = pps() >= 120 ? 0.25 : pps() >= 50 ? 0.5 : pps() >= 20 ? 1 : 5;
+    for (let s = 0; s <= SA.d.len + 1e-6; s += step) { const big = Math.abs(s - Math.round(s)) < 1e-6 && (step < 1 || Math.round(s) % (step >= 5 ? 5 : 1) === 0); ruler += `<i class="${big ? 'big' : ''}" style="left:${s * pps()}px"></i>${big ? `<b style="left:${s * pps()}px">${Math.round(s)}s</b>` : ''}`; }
+    const body = rows.map((r, i) => {
+      let h = '';
+      if (r.kind === 'cam' || r.kind === 'obj') h = r.tr.keys.map((k, ki) => `<span class="sa-key ${r.kind === 'cam' ? 'cam' : ''} e-${k.e} ${SA.sel.has(r.tr.id + ':' + ki) ? 'sel' : ''}" data-key="${r.tr.id}:${ki}" style="left:${k.t * pps()}px" title="${fmt(k.t)} · ${CS.EASE_NAMES[k.e]}"></span>`).join('');
+      else if (r.kind === 'clips') h = r.evs.map((e) => `<span class="sa-clip ${SA.sel.has('e:' + e.id) ? 'sel' : ''}" data-ev="${e.id}" style="left:${e.t * pps()}px;width:${Math.max(14, e.dur * pps())}px" title="${esc(e.anim)} · ${e.dur.toFixed(1)}s (double-click to edit)">${esc(e.anim.replace(/.*\//, ''))}${e.loop ? ' ↻' : ''}<span class="rs" data-rs="${e.id}"></span></span>`).join('');
+      else h = r.evs.map((e) => `<span class="sa-ev t-${e.type} ${SA.sel.has('e:' + e.id) ? 'sel' : ''}" data-ev="${e.id}" style="left:${e.t * pps()}px" title="${EV_LABEL[e.type]}${e.text ? ': ' + esc(e.text) : e.sfx ? ': ' + e.sfx : ''} · ${fmt(e.t)} (double-click to edit)">${ic(EV_ICON[e.type])}${e.type === 'title' ? esc(e.text.slice(0, 12)) : ''}</span>`).join('');
+      return `<div class="sa-row ${i % 2 ? 'alt' : ''}" data-row="${i}">${h}</div>`;
+    }).join('');
+    inner.style.width = W1 + 'px';
+    inner.innerHTML = `<div class="sa-ruler" id="saRuler">${ruler}</div>${body}<div class="sa-end" style="left:${SA.d.len * pps()}px;right:0"></div><div class="sa-head" id="saHead" style="left:${SA.t * pps()}px"></div>`;
+    if (!SA.d.tracks.length && !SA.d.events.length) inner.insertAdjacentHTML('beforeend', `<div class="sa-empty" style="position:absolute;top:30px;left:10px;right:10px">${ic('lightbulb')} <b>How to animate:</b> select an object or character → move the red playhead → move the object → press <b>Key (K)</b>. Do it again at another time and it moves between them.<br>Use <b>Camera shot</b> to film from the current view, <b>Animate ▾</b> to make a character walk or dance, and <b>Effect ▾</b> for explosions, flashes and titles. <b>Render video</b> saves it as a movie.</div>`);
+    icons(); SA.rows = rows; syncScroll();
+  }
+  function renderHead() { const h = SA.el.querySelector('#saHead'); if (h) h.style.left = SA.t * pps() + 'px'; const tm = SA.el.querySelector('#saTime'); if (tm) tm.textContent = `${fmt(SA.t)} / ${fmt(SA.d.len)}`; }
+  function syncScroll() { const tl = SA.el.querySelector('.sa-tl'); SA.el.querySelector('.sa-rows').scrollTop = tl.scrollTop; }
+  const timeAtX = (x) => { const tl = SA.el.querySelector('.sa-tl'); const r = tl.getBoundingClientRect(); return snapT(Math.max(0, Math.min(SA.d.len, (x - r.left + tl.scrollLeft) / pps()))); };
+  function findKey(id) { const [tid, ki] = id.split(':'); const tr = SA.d.tracks.find((t) => t.id === tid); return tr && tr.keys[+ki] ? { tr, k: tr.keys[+ki] } : null; }
+  function bindPanel() {
+    const el = SA.el; const tl = el.querySelector('.sa-tl');
+    tl.addEventListener('scroll', syncScroll);
+    el.querySelector('.sa-bar').addEventListener('click', (e) => {
+      const b = e.target.closest('[data-sa]'); if (!b) return; const a = b.dataset.sa;
+      ({ play: () => (SA.playing ? stop() : play()), start: () => { stop(); setTime(0); }, loop: () => { SA.loop = !SA.loop; renderBar(); }, key: keySelected, cam: keyCamera, fx: () => effectMenu(b), clip: () => clipMenu(b), del: deleteSel,
+        camview: () => { SA.camView = !SA.camView; if (SA.camView && !camTrack()) toast('There is no camera yet. Press Camera shot to save the current view.', 'info'); applyAt(SA.t, SA.camView); renderBar(); },
+        render: () => { if (!camTrack()) toast('Tip: add Camera shots first so the video films from your camera. Recording from the current view for now.', 'info'); startRecording(); },
+        zoomin: () => { SA.zoom = Math.min(400, SA.zoom * 1.4); render(); }, zoomout: () => { SA.zoom = Math.max(8, SA.zoom / 1.4); render(); }, menu: () => cutsceneMenu(b), close })[a]();
+    });
+    el.querySelector('.sa-rows').addEventListener('click', (e) => {
+      const r = (k) => SA.rows[+e.target.closest(`[data-${k}]`).dataset[k]];
+      if (e.target.closest('[data-rk]')) { const row = r('rk'); if (row.inst) { setKey(row.tr, snapT(SA.t), keyOf(row.inst)); commit(true); } return; }
+      if (e.target.closest('[data-rcam]')) return keyCamera();
+      if (e.target.closest('[data-rsel]')) { const row = r('rsel'); if (row.inst) { ed.select([row.inst]); ctx.refresh(); } return; }
+      if (e.target.closest('[data-rdel]')) { const row = r('rdel'); if (row.tr) SA.d.tracks = SA.d.tracks.filter((t) => t !== row.tr); else if (row.kind === 'clips') SA.d.events = SA.d.events.filter((x) => !(x.type === 'anim' && x.path.join('/') === row.key)); commit(true); }
+    });
+    // timeline: scrub, select, drag keys/events/clips
+    tl.addEventListener('pointerdown', (e) => {
+      if (e.button !== 0) return; SA.focus = true; e.preventDefault();
+      const keyEl = e.target.closest('[data-key]'), evEl = e.target.closest('[data-ev]'), rs = e.target.closest('[data-rs]');
+      if (!keyEl && !evEl) {
+        if (!e.shiftKey) SA.sel = new Set(); stop(); setTime(timeAtX(e.clientX)); render();
+        const mv = (ev) => setTime(timeAtX(ev.clientX)); const up = () => { window.removeEventListener('pointermove', mv); window.removeEventListener('pointerup', up); };
+        window.addEventListener('pointermove', mv); window.addEventListener('pointerup', up); return;
+      }
+      const id = keyEl ? keyEl.dataset.key : 'e:' + evEl.dataset.ev;
+      if (e.shiftKey) { if (SA.sel.has(id)) SA.sel.delete(id); else SA.sel.add(id); } else if (!SA.sel.has(id)) SA.sel = new Set([id]);
+      if (keyEl) { const f = findKey(id); if (f) { SA.ease = f.k.e; stop(); setTime(f.k.t); } }
+      render();
+      // drag to move in time (or resize a clip)
+      const x0 = e.clientX; const items = [];
+      if (rs) { const ev = SA.d.events.find((x) => x.id === rs.dataset.rs); if (ev) items.push({ resize: ev, d0: ev.dur }); }
+      else { for (const s of SA.sel) { if (s.startsWith('e:')) { const ev = SA.d.events.find((x) => 'e:' + x.id === s); if (ev) items.push({ ev, t0: ev.t }); } else { const f = findKey(s); if (f) items.push({ k: f.k, t0: f.k.t }); } } }
+      let moved = false;
+      const mv = (ev) => { const dt = (ev.clientX - x0) / pps(); if (Math.abs(ev.clientX - x0) > 3) moved = true; if (!moved) return; for (const it of items) { if (it.resize) it.resize.dur = Math.max(0.2, snapT(it.d0 + dt)); else if (it.ev) it.ev.t = snapT(Math.max(0, Math.min(SA.d.len, it.t0 + dt))); else it.k.t = snapT(Math.max(0, Math.min(SA.d.len, it.t0 + dt))); } render(); };
+      const up = () => { window.removeEventListener('pointermove', mv); window.removeEventListener('pointerup', up); if (moved) { // keys may change order: keep selection on the same keys
+        const keep = new Set([...SA.sel].filter((s) => s.startsWith('e:'))); const picked = items.filter((x) => x.k).map((x) => x.k); for (const tr of SA.d.tracks) tr.keys.sort((a, b) => a.t - b.t); for (const tr of SA.d.tracks) tr.keys.forEach((k, i) => { if (picked.includes(k)) keep.add(tr.id + ':' + i); }); SA.sel = keep; commit(true); } };
+      window.addEventListener('pointermove', mv); window.addEventListener('pointerup', up);
+    });
+    tl.addEventListener('dblclick', (e) => { const evEl = e.target.closest('[data-ev]'); if (evEl) { const ev = SA.d.events.find((x) => x.id === evEl.dataset.ev); if (ev) editEvent(ev); } });
+    tl.addEventListener('wheel', (e) => { if (!e.ctrlKey) return; e.preventDefault(); SA.zoom = Math.max(8, Math.min(400, SA.zoom * (e.deltaY < 0 ? 1.15 : 1 / 1.15))); render(); }, { passive: false });
+    // resize the panel
+    el.querySelector('.sa-grip').addEventListener('pointerdown', (e) => { e.preventDefault(); const y0 = e.clientY, h0 = el.offsetHeight; const mv = (ev) => { el.style.setProperty('--sah', Math.max(160, Math.min(innerHeight - 200, h0 + y0 - ev.clientY)) + 'px'); }; const up = () => { window.removeEventListener('pointermove', mv); window.removeEventListener('pointerup', up); }; window.addEventListener('pointermove', mv); window.addEventListener('pointerup', up); });
+  }
+  const typing = () => { const a = document.activeElement; return a && (a.tagName === 'INPUT' || a.tagName === 'TEXTAREA' || a.tagName === 'SELECT' || a.isContentEditable); };
+  function onKey(e) {
+    if (!SA || typing() || document.querySelector('.modal-scrim')) return; const k = e.key; const ctrl = e.ctrlKey || e.metaKey;
+    const stopE = () => { e.preventDefault(); e.stopImmediatePropagation(); };
+    if (!ctrl && (k === 'k' || k === 'K')) { stopE(); keySelected(); return; }
+    if (!SA.focus) return;
+    if (k === ' ') { stopE(); SA.playing ? stop() : play(); }
+    else if (k === 'Home') { stopE(); setTime(0); }
+    else if (k === 'ArrowRight' || k === 'ArrowLeft') { stopE(); stop(); setTime(SA.t + (k === 'ArrowRight' ? 1 : -1) / FPS); }
+    else if (k === 'Delete' || k === 'Backspace') { stopE(); deleteSel(); }
+    else if (ctrl && k.toLowerCase() === 'c') { stopE(); copySel(); }
+    else if (ctrl && k.toLowerCase() === 'v') { stopE(); pasteClip(); }
+    else if (k === 'Escape') { SA.sel = new Set(); render(); }
+  }
+  window.addEventListener('keydown', onKey, true); onCleanup(() => window.removeEventListener('keydown', onKey, true));
+  root.addEventListener('pointerdown', (e) => { if (SA && !SA.el.contains(e.target)) SA.focus = false; }, true);
+
+  // camera path + effect markers in the viewport
+  ed.sceneOverlay = (api) => {
+    if (!SA || SA.camView || SA.recording) return; const cam = camTrack();
+    if (cam && cam.keys.length) {
+      const L = []; let prev = null; const t1 = SA.d.len;
+      for (let i = 0; i <= 60; i++) { const v = CS.sampleKeys(cam.keys, t1 * i / 60, true); if (prev) L.push(prev[0], prev[1], prev[2], v.p[0], v.p[1], v.p[2]); prev = v.p; }
+      api.lines(new Float32Array(L), [0.22, 0.74, 0.97, 1], false);
+      for (const k of cam.keys) { const m = M3.mul(M3.ry(k.v.yaw), M3.rx(k.v.pitch)); const p = new V3(...k.v.p); const f = p.add(M3.apply(m, new V3(0, 0, -2.2))); const a = (x, y) => p.add(M3.apply(m, new V3(x, y, -2.2))); const c = [a(-1.2, 0.7), a(1.2, 0.7), a(1.2, -0.7), a(-1.2, -0.7)]; const F = []; for (const q of c) F.push(p.x, p.y, p.z, q.x, q.y, q.z); for (let i = 0; i < 4; i++) { const q = c[i], r = c[(i + 1) % 4]; F.push(q.x, q.y, q.z, r.x, r.y, r.z); } F.push(p.x, p.y, p.z, f.x, f.y, f.z); api.lines(new Float32Array(F), [0.22, 0.74, 0.97, 1], true); }
+    }
+    for (const e of SA.d.events) if (e.p) api.mesh('Ball', M3.I(), new V3(...e.p), new V3(0.8, 0.8, 0.8), e.type === 'explosion' ? [1, 0.45, 0.1, 0.9] : [1, 0.9, 0.3, 0.9], true);
+  };
+
+  function cutsceneMenu(btn) {
+    const all = game().descendants().filter((i) => i.ClassName === 'Cutscene');
+    menuAt(btn, ['Cutscenes', ...all.map((c) => [c.Name + (c === SA.inst ? ' (open)' : ''), 'clapperboard', () => { if (c !== SA.inst) { close(); open(c); } }]), ['New cutscene', 'plus', () => { close(); open(null, true); }], '-',
+      ['Rename…', 'pencil', async () => { const n = await promptDialog({ title: 'Rename cutscene', label: 'Name', value: SA.inst.Name, confirmLabel: 'Rename' }); if (n) { SA.inst.setName(n.trim().slice(0, 60) || 'Cutscene'); ctx.refresh(); render(); } }],
+      [SA.inst.p.AutoPlay ? 'Stop playing when players join' : 'Play when players join', 'log-in', () => { SA.inst.setRaw('AutoPlay', !SA.inst.p.AutoPlay); ed.dirty = true; ctx.onDirty && ctx.onDirty(); addLog('ok', SA.inst.p.AutoPlay ? `“${SA.inst.Name}” will play for each player when they join the game.` : 'It no longer plays by itself.'); }],
+      [SA.d.bars ? 'Cinema bars: on at start' : 'Cinema bars: off at start', 'rectangle-horizontal', () => { SA.d.bars = !SA.d.bars; commit(false); }],
+      ['How to play it from a script', 'code', () => addLog('info', `local cs = game.ReplicatedStorage["${SA.inst.Name}"]\ncs:Play()\ncs.Completed:Wait()  -- waits until it ends`)]]);
+  }
+
+  // ---------------- open / close ----------------
+  function open(inst, fresh) {
+    if (SA) return; if (ctx.onOpen) ctx.onOpen();
+    const rs = W().S.ReplicatedStorage;
+    if (!inst && !fresh) { const s = [...ed.sel].find((i) => i.ClassName === 'Cutscene'); inst = s || game().descendants().find((i) => i.ClassName === 'Cutscene'); }
+    if (!inst) { inst = ed.insert('Cutscene', rs, { name: 'Cutscene' }); if (!inst) return; ctx.refresh(); addLog('info', 'Made a new Cutscene in ReplicatedStorage. It saves with your game.'); }
+    const el = document.createElement('div'); el.className = 'sa'; el.innerHTML = `<div class="sa-grip" title="Drag to resize"></div><div class="sa-bar"></div><div class="sa-body"><div class="sa-names"><div class="hd">${ic('clapperboard')}&nbsp;${esc(inst.Name)}</div><div class="sa-rows"></div></div><div class="sa-tl"><div class="sa-inner"></div></div></div>`;
+    stage.appendChild(el); const ov = document.createElement('canvas'); ov.className = 'sa-ov'; stage.appendChild(ov);
+    SA = { inst, d: CS.parse(inst.p.Data), t: 0, playing: false, loop: false, camView: false, sel: new Set(), ease: 'inout', zoom: 60, el, ov, rest: new Map(), focus: true };
+    SA.pl = new CS.Player(game(), SA.d); for (const [p] of SA.pl.snap) remember(p);
+    const tlw = el.querySelector('.sa-tl').clientWidth; if (tlw > 100) SA.zoom = Math.max(12, Math.min(160, (tlw - 40) / SA.d.len));
+    bindPanel(); render(); applyAt(0, false); lastNow = performance.now(); raf = requestAnimationFrame(tick);
+    addLog('info', 'Animator open. Select something, move the playhead, move the object, press K. Space plays.');
+  }
+  function close() {
+    if (!SA) return; if (SA.recording) finishRecording(); cancelAnimationFrame(raf);
+    for (const pv of SA.pl.rigs.values()) pv.restore(); restoreRest();
+    SA.el.remove(); SA.ov.remove(); if (W().audio === audio) W().audio = null; SA = null; ctx.refresh();
+  }
+  return {
+    get active() { return !!SA; }, open, close,
+    beforeSave() { if (!SA) return; for (const pv of SA.pl.rigs.values()) pv.restore(); restoreRest(); },
+    afterSave() { if (SA) applyAt(SA.t, false); },
+  };
+}
+
+// ---------------- the "Animate" page: anyone can start an animation project ----------------
+function animationTemplateData() {
+  const N = getEngine(); const ws = [baseplate('#2d3142', 'Concrete')];
+  ws.push(SPart('Stage', [0, 0.75, 0], [36, 1.5, 22], '#3b3f5c', 'WoodPlanks'));
+  ws.push(SPart('Backdrop', [0, 12, -12], [40, 22, 1], '#1d2238', 'SmoothPlastic'));
+  for (const [x, c] of [[-14, '#a855f7'], [14, '#22d3ee']]) ws.push(SPart('Light' + (x < 0 ? 'L' : 'R'), [x, 9, -10], [1, 16, 1], c, 'Neon'));
+  const hero = N.dummyNode('R15'); hero.n = 'Hero'; const buddy = N.dummyNode('R15'); buddy.n = 'Buddy';
+  const shift = (node, dx, dz, col) => { const walk = (n) => { if (n.p && Array.isArray(n.p.Position)) n.p.Position = [n.p.Position[0] + dx, n.p.Position[1] + 1.5, n.p.Position[2] + dz]; if (col && n.p && (n.c === 'Part' || n.c === 'MeshPart') && /Torso|Arm|Hand/.test(n.n)) n.p.Color = col; (n.k || []).forEach(walk); }; walk(node); };
+  shift(hero, -5, 0, '#3b82f6'); shift(buddy, 5, 0, '#f97316'); ws.push(hero, buddy);
+  ws.push(SPart('Crate', [12, 3, 4], [3, 3, 3], '#b45309', 'Wood'));
+  const demo = { len: 6, bars: true, tracks: [{ id: 'cam', kind: 'camera', name: 'Camera', path: [], keys: [
+    { t: 0, e: 'inout', v: { p: [0, 7, 26], yaw: 0, pitch: -0.12, fov: 60 } }, { t: 3, e: 'inout', v: { p: [-12, 6, 14], yaw: -0.7, pitch: -0.1, fov: 55 } }, { t: 6, e: 'inout', v: { p: [8, 5, 12], yaw: 0.55, pitch: -0.08, fov: 50 } }] },
+  { id: 'crate', kind: 'object', name: 'Crate', path: ['Workspace', 'Crate'], keys: [{ t: 0, e: 'bounce', v: { p: [12, 14, 4], q: [0, 0, 0, 1] } }, { t: 2, e: 'inout', v: { p: [12, 3, 4], q: [0, 0.38, 0, 0.92] } }] }],
+  events: [{ id: 'f1', t: 0, type: 'fade', mode: 'in', d: 1 }, { id: 't1', t: 0.4, type: 'title', text: 'My First Animation', sub: 'made in Nemzz Animator', d: 2.4 },
+    { id: 'a1', t: 0, type: 'anim', path: ['Workspace', 'Hero'], anim: 'wave', dur: 2.4, loop: false, speed: 1 }, { id: 'a2', t: 2.4, type: 'anim', path: ['Workspace', 'Hero'], anim: 'dance', dur: 3.6, loop: true, speed: 1 },
+    { id: 'a3', t: 0, type: 'anim', path: ['Workspace', 'Buddy'], anim: 'cheer', dur: 6, loop: true, speed: 1 }, { id: 'b1', t: 2, type: 'burst', p: [12, 2, 4], kind: 'smoke', n: 18 }, { id: 's1', t: 2, type: 'shake', i: 1.2, d: 0.5 }, { id: 'x1', t: 4.5, type: 'explosion', p: [0, 14, -10], r: 6 }] };
+  return studioData(ws, { ReplicatedStorage: { k: [SN('Cutscene', 'Intro', { Data: JSON.stringify(demo), AutoPlay: true })] }, Lighting: { p: { ClockTime: 17.2 } } });
+}
+async function pageAnimate() {
+  homeCss();
+  view(`<div class="page-head"><div><h1>Nemzz Animator</h1><p>Make your own animated movies with characters, cameras and effects, right in the app. No download needed.</p></div></div>
+    <section class="hub-card" style="padding:26px;gap:16px;background:linear-gradient(135deg,rgba(124,58,237,.25),rgba(34,211,238,.1)),var(--night-2)">
+      <h2 style="font-size:24px">${ic('clapperboard')}Animate anything, like Moon Animator</h2>
+      <div class="stack small" style="gap:8px;max-width:720px">
+        <div>${ic('diamond')} <b>Keyframes:</b> move parts, models and characters on a timeline and Nemzz fills in the motion, with smooth, bounce or elastic easing.</div>
+        <div>${ic('video')} <b>Cameras:</b> save camera shots and the camera flies between them, like a real film.</div>
+        <div>${ic('person-standing')} <b>Characters:</b> make dummies walk, run, wave, dance or use your own poses from the Animation Editor.</div>
+        <div>${ic('sparkles')} <b>Effects:</b> explosions, sparkles, smoke, screen shake, flashes, fades, titles, cinema bars and sounds.</div>
+        <div>${ic('film')} <b>Render video:</b> save your animation as a video to share anywhere, or play it as a cutscene in your game.</div>
+      </div>
+      <div class="row" style="gap:10px;flex-wrap:wrap"><button class="btn primary lg" id="anStart">${ic('sparkles')}Start a new animation</button><a class="btn lg" href="#/studio">${ic('folder-open')}My projects</a></div>
+      <p class="tiny muted">Works best on a computer. Your animation is saved as a Studio project; open it any time from My projects.</p>
+    </section>`);
+  $('#anStart').onclick = async (e) => {
+    if (!state.me) return navigate('/login');
+    const title = await promptDialog({ title: 'New animation', label: 'Name', value: 'My Animation', confirmLabel: 'Create' }); if (!title) return;
+    e.target.disabled = true;
+    try { const data = animationTemplateData(); const r = await api('/api/studio/projects', { method: 'POST', body: { title: title.trim().slice(0, 100) || 'My Animation', data } }); try { sessionStorage.setItem('nz-open-animator', String(r.project.id)); } catch (_) { /* ignore */ } navigate('/studio/' + r.project.id); }
+    catch (err) { e.target.disabled = false; toastErr(err); }
+  };
+}
 
 boot();
 </script>
@@ -9431,6 +9837,7 @@ const CLS = {
     events: ['Touched', 'TouchEnded'],
   },
   Part: { base: 'BasePart', icon: 'box', props: { Shape: P('e:PartType', 'Block', { cat: 'Appearance' }) }, insert: 'Parts' },
+  Cutscene: { base: 'Instance', icon: 'clapperboard', insert: 'Animation', props: { Data: P('src', '', { hidden: true }), AutoPlay: P('b', false, { cat: 'Behavior', hint: 'Play for each player when they join' }), Looped: P('b', false, { cat: 'Behavior' }), IsPlaying: P('b', false, { cat: 'Data', runtime: true, readonly: true }) }, events: ['Completed'] },
   MeshPart: { base: 'BasePart', icon: 'shapes', insert: 'Parts', defaults: { Size: [4, 4, 4] }, props: { MeshData: P('src', '', { hidden: true }) } },
   SpawnLocation: { base: 'BasePart', icon: 'flag', insert: 'Parts', defaults: { Size: [6, 1, 6], Anchored: true, Color: '#a3a2a5', TopSurface: 'Smooth' }, props: { Neutral: P('b', true, { cat: 'Teams' }), Duration: P('n', 0, { cat: 'Forcefield' }), Enabled: P('b', true, { cat: 'Behavior' }) } },
   TrussPart: { base: 'BasePart', icon: 'grid-3x3', insert: 'Parts', defaults: { Size: [2, 10, 2], Anchored: true, Material: 'Metal', Color: '#a3a2a5' }, props: {} },
@@ -10188,6 +10595,177 @@ const MESH = (() => {
   }
 
   return { MAX_FACES, empty, clone, parse, stringify, cleanMods, faceNormal, faceCenter, bbox, edges, ekey, compact, cleanFaces, mergeByDistance, orient, translate, prim, fromPart, mirror, arrayMod, catmullClark, evaluate, renderData, rayHit, rayTri, boolean, toOBJ, fromOBJ, vec: { sub, add, scl, dot, cross, len, norm, lerp } };
+})();
+
+// ===================================================================
+// CUTSCENES (Moon Animator-style scene animation): parts, models and rigs moving on a timeline,
+// camera shots, rig animation clips, and timed effects. Shared by Studio (editing/preview/video)
+// and the game runtime (Cutscene:Play()).
+// Data (Cutscene.Data) JSON:
+//  { len, bars, tracks: [ { id, kind:'object'|'camera', path:[names], name, keys:[{ t, e, v }] } ],
+//    events: [ { id, t, type, ...params } ] }
+//  object key v: { p:[x,y,z], q:[x,y,z,w], tr?, c?:[r,g,b] }   camera key v: { p, yaw, pitch, fov }
+//  event types: anim (path, anim, dur, loop, speed) · explosion (p, r) · burst (p, kind, n, c) · shake (i, d)
+//               flash (c, d) · fade (mode:'out'|'in', d) · title (text, sub, d) · sound (sfx) · bars (on)
+// ===================================================================
+const CUTSCENE = (() => {
+  const EASES = {
+    linear: (t) => t, const: () => 0,
+    in: (t) => t * t * t, out: (t) => 1 - Math.pow(1 - t, 3), inout: (t) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2),
+    back: (t) => { const c1 = 1.70158, c3 = c1 + 1; return 1 + c3 * Math.pow(t - 1, 3) + c1 * Math.pow(t - 1, 2); },
+    bounce: (t) => { const n = 7.5625, d = 2.75; if (t < 1 / d) return n * t * t; if (t < 2 / d) return n * (t -= 1.5 / d) * t + 0.75; if (t < 2.5 / d) return n * (t -= 2.25 / d) * t + 0.9375; return n * (t -= 2.625 / d) * t + 0.984375; },
+    elastic: (t) => (t === 0 || t === 1 ? t : Math.pow(2, -10 * t) * Math.sin((t * 10 - 0.75) * (2 * Math.PI / 3)) + 1),
+  };
+  const EASE_NAMES = { linear: 'Linear', inout: 'Smooth', in: 'Speed up', out: 'Slow down', back: 'Overshoot', bounce: 'Bounce', elastic: 'Elastic', const: 'Snap (no blend)' };
+  const EVENT_TYPES = ['anim', 'explosion', 'burst', 'shake', 'flash', 'fade', 'title', 'sound', 'bars'];
+  const SFX = ['explosion', 'coin', 'jump', 'hit', 'click', 'win', 'lose', 'pop', 'laser', 'powerup'];
+  const num = (x, d = 0, lo = -1e6, hi = 1e6) => { const n = +x; return Number.isFinite(n) ? Math.max(lo, Math.min(hi, n)) : d; };
+  const arr = (a, n, d = 0) => { const o = []; for (let i = 0; i < n; i++) o.push(num(Array.isArray(a) ? a[i] : d, d)); return o; };
+  const str = (s, n) => String(s == null ? '' : s).slice(0, n);
+  function clean(raw) {
+    const j = raw && typeof raw === 'object' ? raw : {};
+    const out = { len: num(j.len, 5, 0.5, 600), bars: !!j.bars, tracks: [], events: [] };
+    for (const tr of (Array.isArray(j.tracks) ? j.tracks : []).slice(0, 64)) {
+      if (!tr || typeof tr !== 'object') continue; const kind = tr.kind === 'camera' ? 'camera' : 'object';
+      const keys = (Array.isArray(tr.keys) ? tr.keys : []).slice(0, 2000).filter((k) => k && k.v).map((k) => {
+        const e = EASES[k.e] ? k.e : 'inout'; const v = k.v; const t = num(k.t, 0, 0, 600);
+        if (kind === 'camera') return { t, e, v: { p: arr(v.p, 3), yaw: num(v.yaw), pitch: num(v.pitch, 0, -1.56, 1.56), fov: num(v.fov, 70, 10, 120) } };
+        const o = { p: arr(v.p, 3), q: arr(v.q, 4) }; const ql = Math.hypot(...o.q) || 1; o.q = o.q.map((x) => x / ql); if (!Math.hypot(...o.q)) o.q = [0, 0, 0, 1];
+        if (v.tr !== undefined) o.tr = num(v.tr, 0, 0, 1); if (Array.isArray(v.c)) o.c = arr(v.c, 3).map((x) => Math.max(0, Math.min(1, x)));
+        return { t, e, v: o };
+      }).sort((a, b) => a.t - b.t);
+      out.tracks.push({ id: str(tr.id || Math.random().toString(36).slice(2, 9), 16), kind, name: str(tr.name || (kind === 'camera' ? 'Camera' : 'Object'), 60), path: kind === 'camera' ? [] : (Array.isArray(tr.path) ? tr.path.slice(0, 20).map((x) => str(x, 100)) : []), keys });
+    }
+    for (const ev of (Array.isArray(j.events) ? j.events : []).slice(0, 500)) {
+      if (!ev || !EVENT_TYPES.includes(ev.type)) continue;
+      const e = { id: str(ev.id || Math.random().toString(36).slice(2, 9), 16), type: ev.type, t: num(ev.t, 0, 0, 600) };
+      if (ev.type === 'anim') { e.path = Array.isArray(ev.path) ? ev.path.slice(0, 20).map((x) => str(x, 100)) : []; e.anim = str(ev.anim, 60); e.dur = num(ev.dur, 2, 0.1, 600); e.loop = ev.loop !== false; e.speed = num(ev.speed, 1, 0.1, 5); }
+      if (ev.type === 'explosion') { e.p = arr(ev.p, 3); e.r = num(ev.r, 6, 0.5, 60); }
+      if (ev.type === 'burst') { e.p = arr(ev.p, 3); e.kind = ['spark', 'smoke'].includes(ev.kind) ? ev.kind : 'spark'; e.n = num(ev.n, 30, 1, 150); e.c = Array.isArray(ev.c) ? arr(ev.c, 3) : null; }
+      if (ev.type === 'shake') { e.i = num(ev.i, 1, 0.1, 5); e.d = num(ev.d, 0.6, 0.05, 10); }
+      if (ev.type === 'flash') { e.c = Array.isArray(ev.c) ? arr(ev.c, 3) : [1, 1, 1]; e.d = num(ev.d, 0.4, 0.05, 10); }
+      if (ev.type === 'fade') { e.mode = ev.mode === 'in' ? 'in' : 'out'; e.d = num(ev.d, 1, 0.05, 20); }
+      if (ev.type === 'title') { e.text = str(ev.text, 80); e.sub = str(ev.sub, 120); e.d = num(ev.d, 2.5, 0.2, 30); }
+      if (ev.type === 'sound') e.sfx = SFX.includes(ev.sfx) ? ev.sfx : 'pop';
+      if (ev.type === 'bars') e.on = ev.on !== false;
+      out.events.push(e);
+    }
+    out.events.sort((a, b) => a.t - b.t);
+    return out;
+  }
+  function parse(s) { if (!s) return clean({}); try { return clean(JSON.parse(s)); } catch (_) { return clean({}); } }
+  // ---- math ----
+  const quatFromM3 = (m) => { // m row-major
+    const tr = m[0] + m[4] + m[8]; let x, y, z, w;
+    if (tr > 0) { const s = Math.sqrt(tr + 1) * 2; w = 0.25 * s; x = (m[7] - m[5]) / s; y = (m[2] - m[6]) / s; z = (m[3] - m[1]) / s; }
+    else if (m[0] > m[4] && m[0] > m[8]) { const s = Math.sqrt(1 + m[0] - m[4] - m[8]) * 2; w = (m[7] - m[5]) / s; x = 0.25 * s; y = (m[1] + m[3]) / s; z = (m[2] + m[6]) / s; }
+    else if (m[4] > m[8]) { const s = Math.sqrt(1 + m[4] - m[0] - m[8]) * 2; w = (m[2] - m[6]) / s; x = (m[1] + m[3]) / s; y = 0.25 * s; z = (m[5] + m[7]) / s; }
+    else { const s = Math.sqrt(1 + m[8] - m[0] - m[4]) * 2; w = (m[3] - m[1]) / s; x = (m[2] + m[6]) / s; y = (m[5] + m[7]) / s; z = 0.25 * s; }
+    return [x, y, z, w];
+  };
+  const m3FromQuat = ([x, y, z, w]) => [1 - 2 * (y * y + z * z), 2 * (x * y - z * w), 2 * (x * z + y * w), 2 * (x * y + z * w), 1 - 2 * (x * x + z * z), 2 * (y * z - x * w), 2 * (x * z - y * w), 2 * (y * z + x * w), 1 - 2 * (x * x + y * y)];
+  function slerp(a, b, t) {
+    let d = a[0] * b[0] + a[1] * b[1] + a[2] * b[2] + a[3] * b[3]; let bb = b; if (d < 0) { d = -d; bb = b.map((x) => -x); }
+    if (d > 0.9995) { const r = a.map((x, i) => x + (bb[i] - x) * t); const l = Math.hypot(...r); return r.map((x) => x / l); }
+    const th = Math.acos(d), s = Math.sin(th); const k0 = Math.sin((1 - t) * th) / s, k1 = Math.sin(t * th) / s; return a.map((x, i) => x * k0 + bb[i] * k1);
+  }
+  const lerpA = (a, b, t) => a.map((x, i) => x + (b[i] - x) * t);
+  function sampleKeys(keys, t, cam) {
+    if (!keys.length) return null; if (t <= keys[0].t) return keys[0].v; const L = keys[keys.length - 1]; if (t >= L.t) return L.v;
+    let i = 0; while (i + 1 < keys.length && keys[i + 1].t <= t) i++;
+    const a = keys[i], b = keys[i + 1]; const u = (EASES[a.e] || EASES.inout)(Math.max(0, Math.min(1, (t - a.t) / Math.max(1e-6, b.t - a.t))));
+    if (cam) { let dy = b.v.yaw - a.v.yaw; while (dy > Math.PI) dy -= 2 * Math.PI; while (dy < -Math.PI) dy += 2 * Math.PI; return { p: lerpA(a.v.p, b.v.p, u), yaw: a.v.yaw + dy * u, pitch: a.v.pitch + (b.v.pitch - a.v.pitch) * u, fov: a.v.fov + (b.v.fov - a.v.fov) * u }; }
+    const o = { p: lerpA(a.v.p, b.v.p, u), q: slerp(a.v.q, b.v.q, u) };
+    if (a.v.tr !== undefined || b.v.tr !== undefined) o.tr = (a.v.tr ?? b.v.tr) + ((b.v.tr ?? a.v.tr) - (a.v.tr ?? b.v.tr)) * u;
+    if (a.v.c || b.v.c) o.c = lerpA(a.v.c || b.v.c, b.v.c || a.v.c, u);
+    return o;
+  }
+  // ---- binding to a DataModel ----
+  const resolve = (game, path) => { let cur = game; for (const n of path) { if (!cur) return null; cur = cur.children.find((c) => c.Name === n) || (cur === game ? game.children.find((c) => c.ClassName === n) : null); } return cur && cur !== game ? cur : null; };
+  const pathOf = (game, inst) => { const out = []; let c = inst; while (c && c !== game) { out.unshift(c.Name); c = c.parent; } return out; };
+  const partsOf = (i) => (isPart(i) ? [i] : []).concat(i.descendants().filter(isPart));
+  const refPart = (i) => { if (isPart(i)) return i; if (i._primary && !i._primary.destroyed) return i._primary; return i.find('HumanoidRootPart') || partsOf(i)[0] || null; };
+  const put = (p, pos, m) => { p.p.Position = pos; const o = M3.toOrientation(m); p.p.Orientation = o; p._m = m; p._mo = o; p._dirty = true; };
+  const isRigModel = (m) => m && m.ClassName === 'Model' && !!m.find('HumanoidRootPart') && m.children.some((c) => c.ClassName === 'Humanoid');
+  const rigTypeOf = (m) => (m.find('UpperTorso') ? 'R15' : 'R6');
+
+  class Player {
+    constructor(game, data, opt = {}) { this.game = game; this.d = typeof data === 'string' ? parse(data) : clean(data); this.opt = opt; this.bind(); }
+    bind() {
+      this.binds = new Map(); this.snap = new Map(); this.rigs = new Map();
+      for (const tr of this.d.tracks) {
+        if (tr.kind !== 'object') continue; const inst = resolve(this.game, tr.path); if (!inst) continue; const ref = refPart(inst); if (!ref) continue;
+        const parts = partsOf(inst); const inv = partCF(ref).inv();
+        this.binds.set(tr.id, { inst, ref, parts: parts.map((p) => ({ p, off: inv.mulCF(partCF(p)) })), single: isPart(inst) });
+        for (const p of parts) this.remember(p);
+      }
+      for (const ev of this.d.events) if (ev.type === 'anim') {
+        const m = resolve(this.game, ev.path); if (!isRigModel(m) || this.rigs.has(m)) continue;
+        const pv = rigPreview(m); if (pv) { this.rigs.set(m, pv); for (const p of partsOf(m)) this.remember(p); }
+      }
+    }
+    remember(p) { if (!this.snap.has(p)) this.snap.set(p, { pos: p.p.Position, o: p.p.Orientation, tr: p.p.Transparency, c: p.p.Color }); }
+    restore() { for (const [p, s] of this.snap) { if (p.destroyed) continue; p.p.Position = s.pos; p.p.Orientation = s.o; p.p.Transparency = s.tr; p.p.Color = s.c; p._m = null; p._mo = null; p._dirty = true; } }
+    // pose everything at time t; returns the camera (or null) for that moment
+    apply(t, opt = {}) {
+      let cam = null;
+      for (const tr of this.d.tracks) {
+        if (tr.kind === 'camera') { const v = sampleKeys(tr.keys, t, true); if (v) cam = { pos: new V3(v.p[0], v.p[1], v.p[2]), yaw: v.yaw, pitch: v.pitch, fov: v.fov, m: M3.mul(M3.ry(v.yaw), M3.rx(v.pitch)) }; continue; }
+        const b = this.binds.get(tr.id); if (!b) continue; const v = sampleKeys(tr.keys, t, false); if (!v) continue;
+        const cf = new CF(new V3(v.p[0], v.p[1], v.p[2]), m3FromQuat(v.q));
+        for (const { p, off } of b.parts) { const w = cf.mulCF(off); put(p, w.p, w.m); }
+        if (b.single) { if (v.tr !== undefined) b.ref.p.Transparency = v.tr; if (v.c) b.ref.p.Color = new C3(v.c[0], v.c[1], v.c[2]); }
+      }
+      if (opt.rigs !== false) for (const [m, pv] of this.rigs) {
+        const ev = this.activeAnim(m, t); if (!ev) { pv.pose(null); continue; }
+        const raw = this.animData(ev, m); if (!raw) continue; const lt = (t - ev.t) * ev.speed;
+        const local = ev.loop ? lt % Math.max(0.05, raw.length) : Math.min(lt, raw.length);
+        pv.pose(sampleAnim(raw, local));
+      }
+      return cam;
+    }
+    activeAnim(model, t) { let best = null; for (const ev of this.d.events) if (ev.type === 'anim' && t >= ev.t && t < ev.t + ev.dur && resolve(this.game, ev.path) === model) best = ev; return best; }
+    animData(ev, m) {
+      const rt = rigTypeOf(m); const id = ev.anim || '';
+      const b = /^(?:nemzz:\/\/(?:anim|emote)\/)?([a-z0-9]+)$/i.exec(id); if (b && BUILTIN_ANIMS[b[1].toLowerCase()]) return builtinAnim(b[1].toLowerCase(), rt);
+      // an Animation object in the game (made with the Animation Editor)
+      const inst = resolve(this.game, id.split('/').filter(Boolean)); if (inst && inst.ClassName === 'Animation' && inst.p.AnimationData) { try { return compileAnim(JSON.parse(inst.p.AnimationData)); } catch (_) { return null; } }
+      return null;
+    }
+    eventsBetween(t0, t1) { return this.d.events.filter((e) => e.type !== 'anim' && e.t > t0 && e.t <= t1); }
+    // screen overlays (letterbox bars, flash, fade, titles) at time t: drawn by the page
+    overlay(t) {
+      let bars = this.d.bars; let flash = null, fade = 0, title = null;
+      for (const e of this.d.events) {
+        if (e.t > t) break;
+        if (e.type === 'bars') bars = e.on;
+        if (e.type === 'flash' && t < e.t + e.d) flash = { c: e.c, a: 1 - (t - e.t) / e.d };
+        if (e.type === 'fade') { const k = Math.min(1, (t - e.t) / e.d); fade = e.mode === 'out' ? k : 1 - k; }
+        if (e.type === 'title' && t < e.t + e.d) { const k = (t - e.t) / e.d; title = { text: e.text, sub: e.sub, a: Math.min(1, k * 6, (1 - k) * 6) }; }
+      }
+      return { bars, flash, fade, title };
+    }
+  }
+  // Draw the overlay onto a 2D canvas (used for video rendering and the in-game player)
+  function drawOverlay(g, W, H, ov) {
+    if (ov.bars) { g.fillStyle = '#000'; const h = Math.round(H * 0.11); g.fillRect(0, 0, W, h); g.fillRect(0, H - h, W, h); }
+    if (ov.title && ov.title.a > 0) {
+      g.save(); g.globalAlpha = Math.max(0, ov.title.a); g.textAlign = 'center'; g.fillStyle = '#fff'; g.shadowColor = 'rgba(0,0,0,.7)'; g.shadowBlur = H * 0.02;
+      g.font = `900 ${Math.round(H * 0.08)}px system-ui,sans-serif`; g.fillText(ov.title.text, W / 2, H * 0.5);
+      if (ov.title.sub) { g.font = `600 ${Math.round(H * 0.035)}px system-ui,sans-serif`; g.fillText(ov.title.sub, W / 2, H * 0.5 + H * 0.07); }
+      g.restore();
+    }
+    if (ov.flash && ov.flash.a > 0) { const c = ov.flash.c; g.fillStyle = `rgba(${c[0] * 255 | 0},${c[1] * 255 | 0},${c[2] * 255 | 0},${Math.max(0, ov.flash.a) * 0.9})`; g.fillRect(0, 0, W, H); }
+    if (ov.fade > 0) { g.fillStyle = `rgba(0,0,0,${Math.min(1, ov.fade)})`; g.fillRect(0, 0, W, H); }
+  }
+  // fire one effect into a World (sound needs world.audio)
+  function fire(world, e) {
+    if (e.type === 'explosion') { const pos = new V3(e.p[0], e.p[1], e.p[2]); world.effects.push({ kind: 'boom', pos, r: e.r, t: 0 }); world.burst(pos, 'spark', 40); world.burst(pos, 'smoke', 14); world.shake = { i: Math.min(3, e.r / 4), t: 0.5, d: 0.5 }; if (world.audio) world.audio.sfx('nemzz://explosion', 0.6); }
+    else if (e.type === 'burst') world.burst(new V3(e.p[0], e.p[1], e.p[2]), e.kind, e.n, e.c ? new C3(e.c[0], e.c[1], e.c[2]) : undefined);
+    else if (e.type === 'shake') world.shake = { i: e.i, t: e.d, d: e.d };
+    else if (e.type === 'sound' && world.audio) world.audio.sfx('nemzz://' + e.sfx, 0.6);
+  }
+  return { EASES, EASE_NAMES, EVENT_TYPES, SFX, clean, parse, Player, drawOverlay, fire, resolve, pathOf, refPart, quatFromM3, m3FromQuat, isRigModel, sampleKeys };
 })();
 
 // ===================================================================
@@ -12003,6 +12581,31 @@ Object.assign(World.prototype, {
   },
 });
 
+// ---------- cutscenes ----------
+Object.assign(World.prototype, {
+  playCutscene(inst) {
+    if (this.cutscene) this.stopCutscene(this.cutscene.inst);
+    let pl; try { pl = new CUTSCENE.Player(this.game, inst.p.Data || ''); } catch (e) { this.log && this.log('warn', 'Cutscene could not start: ' + e.message); return; }
+    this.cutscene = { inst, pl, t: 0, prev: -1e-6 }; inst.setRaw('IsPlaying', true, true);
+  },
+  stopCutscene(inst) {
+    const c = this.cutscene; if (!c || (inst && c.inst !== inst)) return;
+    this.cutscene = null; this.cutCam = null; this.cutOverlay = null; c.inst.setRaw('IsPlaying', false, true);
+  },
+  stepCutscene(dt) {
+    const c = this.cutscene; if (!c) return;
+    if (c.inst.destroyed) { this.stopCutscene(); return; }
+    c.t += dt; const len = c.pl.d.len;
+    for (const e of c.pl.eventsBetween(c.prev, Math.min(c.t, len))) CUTSCENE.fire(this, e);
+    c.prev = Math.min(c.t, len);
+    this.cutCam = c.pl.apply(Math.min(c.t, len)); this.cutOverlay = c.pl.overlay(Math.min(c.t, len));
+    if (c.t >= len) {
+      if (c.inst.p.Looped) { c.t = 0; c.prev = -1e-6; }
+      else { this.stopCutscene(c.inst); c.inst.fire('Completed'); }
+    }
+  },
+});
+
 // methods for the new classes
 const _baseMethods = World.prototype.methods;
 World.prototype.methods = function (inst, k) {
@@ -12021,6 +12624,10 @@ World.prototype.methods = function (inst, k) {
   if ((c === 'Seat' || c === 'VehicleSeat') && k === 'Sit') return (s, hum) => { const ctl = W.ctlForHumanoid(hum); if (ctl) W.sit(ctl, s); };
   if (c === 'Tool' && k === 'Activate') return (s) => { s.fire('Activated'); };
   if (c === 'Tool' && k === 'Deactivate') return (s) => { s.fire('Deactivated'); };
+  if (c === 'Cutscene') {
+    if (k === 'Play') return (s) => W.playCutscene(s);
+    if (k === 'Stop') return (s) => W.stopCutscene(s);
+  }
   if (c === 'Camera' && k === 'Shake') return (_s, intensity, dur) => { W.shake = { i: Math.min(5, num0(intensity) || 1), t: Math.min(10, num0(dur) || 0.5), d: Math.min(10, num0(dur) || 0.5) }; };
   return _baseMethods.call(this, inst, k);
 };
@@ -12813,6 +13420,7 @@ function bootPlay(data, cfg = {}) {
   world.screenRay = (x, y) => renderer.ray(x, y);
   const updateCamera = () => {
     const ctl = world.localCtl; const camInst = world.S.Camera; cam.fov = camInst.p.FieldOfView;
+    if (world.cutCam) { const k = world.cutCam; cam.pos = k.pos; cam.m = k.m.slice(); cam.fov = k.fov; cam.focus = cam.pos.add(M3.apply(cam.m, new V3(0, 0, -20))); if (world.shake) { const s = world.shake.i * (world.shake.t / world.shake.d) * 0.35; cam.pos = cam.pos.add(new V3((Math.random() - 0.5) * s, (Math.random() - 0.5) * s, (Math.random() - 0.5) * s)); } return; }
     if (camInst.p.CameraType === 'Scriptable' && cam.scripted) { cam.pos = cam.scripted.p; cam.m = cam.scripted.m.slice(); cam.focus = cam.pos.add(M3.apply(cam.m, new V3(0, 0, -20))); return; }
     const lp = world.localPlayer; const minZ = lp ? lp.p.CameraMinZoomDistance : 0.5, maxZ = lp ? lp.p.CameraMaxZoomDistance : 128;
     cam.dist = Math.max(minZ, Math.min(maxZ, cam.dist));
@@ -13115,7 +13723,10 @@ function bootPlay(data, cfg = {}) {
   const speedo = $id('speedo');
 
   // ---- main loop ----
-  let last = performance.now(), acc = 0; const STEP = 1 / 60; let paused = false;
+  let last = performance.now(), acc = 0; const STEP = 1 / 60; let paused = false; let autoPlayed = false;
+  // cinematic overlay (letterbox bars, flash, fade, titles) for cutscenes
+  const cutCv = document.createElement('canvas'); cutCv.style.cssText = 'position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:4'; document.body.appendChild(cutCv);
+  const drawCut = () => { const ov = world.cutOverlay; const g = cutCv.getContext('2d'); if (!ov) { if (cutCv._on) { g.clearRect(0, 0, cutCv.width, cutCv.height); cutCv._on = false; } return; } const W2 = innerWidth, H2 = innerHeight; if (cutCv.width !== W2 || cutCv.height !== H2) { cutCv.width = W2; cutCv.height = H2; } g.clearRect(0, 0, W2, H2); CUTSCENE.drawOverlay(g, W2, H2, ov); cutCv._on = true; };
   // Studio test: report real performance numbers once a second.
   let stFrames = 0, stWork = 0, stAt = performance.now();
   function reportStats(now, work) {
@@ -13154,7 +13765,8 @@ function bootPlay(data, cfg = {}) {
       world.time += dt;
       world.run.signal('Heartbeat').fire(dt); world.run.signal('PostSimulation').fire(dt);
       world.sched.tick(world.time);
-      world.stepTweens(dt); world.stepParticles(dt);
+      world.stepTweens(dt); world.stepCutscene(dt); world.stepParticles(dt);
+      if (!autoPlayed && world.localCtl) { autoPlayed = true; const cs = world.game.descendants().find((i) => i.ClassName === 'Cutscene' && i.p.AutoPlay); if (cs) world.playCutscene(cs); }
       world.netTick(dt);
       updatePrompts(dt); updateHud(); updateHotbar(); updateScreenFx(); updateBubbles();
       for (const c of world.ctls.values()) if (c.npc && !c.dead) world.posCharacter(c, dt);
@@ -13163,7 +13775,7 @@ function bootPlay(data, cfg = {}) {
       world.run.signal('RenderStepped').fire(dt); world.run.signal('PreRender').fire(dt);
       updateCamera();
       gui.sync(); gui.frame((v) => renderer.project(v), cam.pos);
-      renderer.render(world, cam, { hideChar: cam.dist <= 1 });
+      renderer.render(world, cam, { hideChar: cam.dist <= 1 && !world.cutCam }); drawCut();
     } catch (e) { console.error(e); out('error', 'Engine error: ' + (e && e.message)); }
   }
   return { world, renderer, cam };
@@ -13486,6 +14098,7 @@ function createEditor(host, data, cb = {}) {
         if (hovered && !ed.sel.has(hovered) && !drag) api.box(hovered, [0.55, 0.8, 1, 0.8]);
         if (ed.animOverlay) { try { ed.animOverlay(api); } catch (_) { /* ignore */ } }
         if (ed.modelOverlay) { try { ed.modelOverlay(api); } catch (e) { console.warn(e); } }
+        if (ed.sceneOverlay) { try { ed.sceneOverlay(api); } catch (e) { console.warn(e); } }
         if (ed.showGrid) api.grid(new V3(Math.round(ed.cam.focus.x / 4) * 4, 0.02, Math.round(ed.cam.focus.z / 4) * 4), 64, 4, [1, 1, 1, 0.18]);
         if (!gz) return;
         for (const h of gz.handles) {
@@ -13526,7 +14139,7 @@ const NZE = {
   parseLua(src) { try { parse(src); return null; } catch (e) { return { line: e.line || 0, message: e.message }; } },
   createEditor, bootPlay, CLS, propsOf, eventsOf, CREATABLE, ENUM_DEF, BRICK, isA,
   serialize, deserialize, makeDataModel, serializeDataModel, countNodes,
-  types: { V3, V2, C3, UD2, UD, CF, M3 }, Inst, isPart, mesh: MESH, partRot,
+  types: { V3, V2, C3, UD2, UD, CF, M3 }, Inst, isPart, mesh: MESH, partRot, cutscene: CUTSCENE, createAudio,
   ABS_MAP, BODY_SLOTS, bodyPartFromParts, resolveRefs, rigPreview, dummyNode, accessoryFromParts, builtinAnim, ACC_ATTACH, BUILTIN_ANIMS, EMOTES, compileAnim, RIGS,
   createAvatarView, clothingTemplate, templateGuide, sanitizeLook, FACE_KEYS, ACC_PRESETS, drawFaceKey, CLOTH_W, CLOTH_H, LOOK_DEFAULT,
 };
